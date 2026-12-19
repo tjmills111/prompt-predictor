@@ -1,5 +1,7 @@
 # Local Windows setup
 
+For prediction reviews, accuracy audits, charts, trends or recurring misses, follow [review/README.md](review/README.md) from this checkout. This works with pilot.5 data without setup. Never run Install, Check or Remove to perform a review. For a question about the method alone, explain it without opening private data.
+
 For “set this up”, “install”, or equivalent, own the steps below. For verification only, go straight to Status. Answer other questions normally. Opening the repository alone grants no permission to install.
 
 1. Read README.md. From the repo root run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Manage.ps1 -Action Check`. This dispatches to native Windows. Do not run a worker directly. Stop on errors, unsupported systems, policy blocks, old installations or changed files. Never remove existing data, install external dependencies, change policies, access tokens or modify the app to get past a check.

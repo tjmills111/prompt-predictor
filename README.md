@@ -11,6 +11,14 @@ Get a suggested next message after a reply. Press **Tab** to edit it, type your 
 
 The repository can be moved after installation. Opening a folder alone does not install software. A new Windows worktree can run a compatibility check. The app may request permission to run local commands.
 
+## Review your predictions
+
+Ask Codex **Review my predictions for the last seven days. Show daily and weekly trends, recurring misses and what might help.** It reads matched cases, judges them in context and saves an offline report. You can request 1–366 calendar days including today. The first review starts your history. Later reviews add to it without double-counting overlapping days.
+
+Already using pilot.5? Open this newer checkout and ask for a review directly. Keep using your existing shortcut and original installer for setup, status and removal. No reinstall or migration is needed.
+
+Reviews save private conversation excerpts, assessments and charts in `%USERPROFILE%\PromptPredictorReviews`. Codex processes the excerpts you authorize it to review in your signed-in session. No shared database, scheduled grading or automatic prompt changes. [Scoring and privacy](review/README.md)
+
 ## Before you approve
 
 This is an independent **Windows pilot** for fresh installs. It requires a signed-in account with composer predictions enabled, eligible local chats, access to GPT-6.3 Astra and the default Codex history location. The reviewed app build is **26.1212.5555.0**. App updates can break compatibility. Fresh teammate setup and first visible use still need verification.

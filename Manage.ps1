@@ -1,4 +1,4 @@
-param([ValidateSet('Check','Setup','Install','Status','Remove')][string]$Action='Check',[guid]$Worker)
+param([ValidateSet('Check','Setup','Install','Status','Remove','Review')][string]$Action='Check',[guid]$Worker,[ValidateRange(1,366)][int]$Days=7)
 $ErrorActionPreference='Stop'
 $shellExe=Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
 if(!$Worker){
@@ -14,6 +14,7 @@ if(!$Worker){
     $ticket=[guid]::NewGuid()
     $receipt=Join-Path $PSScriptRoot "operation-$ticket.json"
     $cmd='"'+$shellExe+'" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$PSCommandPath+'" -Action '+$Action+' -Worker '+$ticket
+    $cmd+=' -Days '+$Days
     $startup=New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ShowWindow=[uint16]0}
     $job=Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=$cmd;ProcessStartupInformation=$startup}
     if($job.ReturnValue -ne 0){throw 'Unable to start native Windows worker'}
@@ -58,7 +59,7 @@ try {
     if($Action -eq 'Remove' -and (Get-Process -Name ChatGPT -ErrorAction SilentlyContinue)){throw 'Save work and fully quit ChatGPT before removing from a separate PowerShell window.'}
     $entry=Join-Path $PSScriptRoot 'maintenance\team.mjs'
     function Invoke-TeamManager([string]$Mode){
-        $output=& $node --no-warnings $entry $Mode $package.InstallLocation ([string]$package.Version) 2>&1
+        $output=& $node --no-warnings $entry $Mode $package.InstallLocation ([string]$package.Version) $Days 2>&1
         if(!$output){throw 'No result from the bundled runtime'}
         $report=$output | ConvertFrom-Json
         if($report.error){throw $report.error}

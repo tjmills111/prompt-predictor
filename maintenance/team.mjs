@@ -7,6 +7,7 @@ import {zstdDecompressSync} from 'node:zlib';
 import {DatabaseSync} from 'node:sqlite';
 import {profiles, version, digest} from '../delivery/profile.mjs';
 import {latest} from '../delivery/control.mjs';
+import {prepareReview} from '../review/review.mjs';
 import {inspectPackage} from '../recorder/update-profile.mjs';
 import {recorderProcessAlive} from '../recorder/status.mjs';
 
@@ -93,10 +94,16 @@ export function summarize(info,alive){
       Date.parse(t.delivery.lastReceipt.at)>=Date.parse(info.startedAt)))};
 }
 
-function main([action,location,installed]){
+function main([action,location,installed,days]){
   const home=path.join(os.homedir(),'AppData/Local/GreyPredictionComposer');
   if(path.resolve(process.env.LOCALAPPDATA).toLowerCase()!==path.dirname(home).toLowerCase())
     throw Error('Use native Windows with default local application data');
+  if(action==='Review'){
+    verify(root);
+    const review=prepareReview(home,Number(days));
+    console.log(JSON.stringify({installation:'review only',review}));
+    return;
+  }
   const before=state(root,home);
   const info=['Remove','Status'].includes(action)?{build:installed}:inspectApp(root,location,installed);
   if(action==='Install') info.installation=prepare(root,home);
