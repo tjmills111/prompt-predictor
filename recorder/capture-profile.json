@@ -1,0 +1,39 @@
+{
+  "appVersion": "26.1212.5555.0",
+  "scripts": {
+    "785732.d12e4064ba.js": {
+      "sha256": "b7ff0e2fc025b110cbaa111af91d73d4e18a90a9e8c65d76fa960e5669c246f6",
+      "hooks": [
+        {
+          "name": "live",
+          "needle": "tz.m({scope:e,target:c,prediction:f})",
+          "after": false,
+          "expression": "({kind:\"receipt\",site:\"live\",target:c,prediction:f})"
+        },
+        {
+          "name": "interaction",
+          "needle": "z:function({scope:e,prediction:t,action:n,edited:i}){",
+          "after": true,
+          "expression": "({kind:\"interaction\",prediction:t,action:n,edited:i??null})"
+        }
+      ]
+    },
+    "917589.88c406d50e.js": {
+      "sha256": "daffa80fe344fc527fc09fc96c293d66d5d931f1a5793349b6ab0797e196fcab",
+      "hooks": [
+        {
+          "name": "catch_up",
+          "needle": "null!=e&&A.m({scope:g,target:r,prediction:e})",
+          "after": false,
+          "expression": "({kind:\"receipt\",site:\"catch_up\",target:r,prediction:e})"
+        },
+        {
+          "name": "submission",
+          "needle": "l:async function({scope:e,prediction:t,threadId:n,submittedTurnId:s,outcome:c,edited:d}){",
+          "after": true,
+          "expression": "({kind:\"submission\",threadId:n,submittedTurnId:s,prediction:t,outcome:c,edited:d??null})"
+        }
+      ]
+    }
+  }
+}

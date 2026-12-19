@@ -1,0 +1,153 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {DatabaseSync} from 'node:sqlite';
+import {CDP} from '../recorder/cdp.mjs';
+import {version,profiles,choose,chatId,change,digest} from './profile.mjs';
+import {install} from './sampler.mjs';
+import {policyDecision} from './policy.mjs';
+
+const bindings={
+  GaA7:'d4c9ae08914b5d4e6283ccd778c8060e7afcbdb60218479d0557b5799b902de2',
+  TL6G:'c3aaf4b029bf936c9a3a1eba488e53a35cbc4b1d63c5927d7de32ac6cf89ce17',
+  q77y:'266550826e1c5d7ff837e3d8ea0e8b28fbb76b5f12024ff4d12734c57115f269',
+  izap:'2d56c7dd34b00311c2eef261036d239b0b81e3e236b03432d63537331d5335b3',
+  ZG9f:'6a2d956d77aa6b0dec413ceb7f0253589c6ed1f25c6b8a6a7c6c0f1ddbe8fa46'
+};
+const runtime=path.join(os.homedir(),'AppData/Local/GreyPredictionComposer/capture');
+const settings=path.join(runtime,'personal-drafts.json');
+export function readState(){
+  if(!fs.existsSync(settings))return {enabled:false,trialThread:null};
+  return parseSelection(JSON.parse(fs.readFileSync(settings,'utf8')));
+}
+export function parseSelection(state){
+  if(typeof state?.enabled!=='boolean')throw Error('Invalid personal draft selection');
+  // Existing settings predate global selection and meant Original plus a possible 04 exception.
+  const defaultMode=state.defaultMode===undefined?'baseline':state.defaultMode;
+  if(!['04','baseline'].includes(defaultMode))throw Error('Invalid personal draft default');
+  // Older selections may contain a retired formatThread. All 04 chats now use formatting.
+  return {enabled:state.enabled,defaultMode,trialThread:state.trialThread==null?null:chatId(state.trialThread)};
+}
+export function payload(state){
+  const account=state.enabled?JSON.parse(fs.readFileSync(path.join(runtime,'../settings.json'),'utf8')).account_sha256:null;
+  if(state.enabled&&!/^[a-f0-9]{64}$/.test(account))throw Error('Missing personal account binding');
+  const p={...state,account,bindings,prompts:state.enabled?profiles():{}};
+  p.engine=digest(JSON.stringify({...p,trialThread:null})+install+choose+policyDecision).slice(0,16);
+  p.revision=digest(JSON.stringify([p.engine,p.trialThread])).slice(0,16);
+  return p;
+}
+export async function evaluate(c,expression){
+  const result=await c.call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});
+  if(result.exceptionDetails)throw Error('Renderer refused operation: '+result.exceptionDetails.text);
+  return result.result.value;
+}
+export async function attach(c,appVersion,state=readState()){
+  if(state.enabled&&!/^\d+\.\d+\.\d+\.\d+$/.test(appVersion))return {state:'unreviewed'};
+  const file=path.join(runtime,'../settings.json');
+  if(state.enabled&&!fs.existsSync(file)){
+    const pending=path.join(runtime,'../enroll-once');
+    if(!fs.existsSync(pending))throw Error('Missing enrollment');
+    const result=await evaluate(c,'('+install+')('+JSON.stringify({enabled:true,bindOnly:true,bindings})+','+choose+','+policyDecision+')');
+    if(result.state!=='bound')return result;
+    if(!/^[a-f0-9]{64}$/.test(result.account))throw Error('Invalid enrollment');
+    if(!fs.existsSync(file)){
+      fs.writeFileSync(file,JSON.stringify({account_sha256:result.account}),{flag:'wx'});
+      fs.unlinkSync(pending);
+    }
+  }
+  const p=payload(state);
+  return evaluate(c,'('+install+')('+JSON.stringify(p)+','+choose+','+policyDecision+')');
+}
+const statusExpr='globalThis.__personalDraftSampler?.status()??{state:"native"}';
+async function inPages(fn){
+  const pages=await (await fetch('http://127.0.0.1:19227/json/list',{signal:AbortSignal.timeout(2500)})).json();
+  const result=[];
+  for(const page of pages.filter(p=>p.type==='page'&&p.url==='app://-/index.html')){
+    if(!page.webSocketDebuggerUrl.startsWith('ws://127.0.0.1:19227/'))throw Error('Expected local renderer');
+    const c=new CDP(page.webSocketDebuggerUrl);
+    try{await c.open();result.push(await fn(c));}finally{c.ws.close();}
+  }
+  if(!result.length)throw Error('No open local renderer');
+  return result;
+}
+export function auditReceipt(row, expected, events) {
+  const p=JSON.parse(row.raw_json), proof=p.personalDraft;
+  const profile=proof && expected[proof.mode];
+  const matches=profile ? profile.formattedHash===p.predictionProfileHash &&
+    profile.formattedHash===proof.formattedHash && profile.originalHash===proof.originalHash &&
+    profile.promptVersion===p.promptVersion && row.source_turn_id===p.sourceTurnId : null;
+  const evidence=events.filter(e=>e.threadId===row.thread_id&&e.sourceTurnId===row.source_turn_id&&
+    e.formattedHash===profile?.formattedHash&&e.model===profile?.model&&e.requestedEffort===profile?.effort);
+  const completed=evidence.filter(e=>e.kind==='completed'&&e.responseId===p.responseId);
+  const settingsMatch=profile ? p.model===profile.model && proof.model===profile.model &&
+    p.configuredReasoningEffort===profile.effort && proof.requestedEffort===profile.effort &&
+    (p.reasoningEffort==null||p.reasoningEffort===profile.effort) &&
+    completed.every(e=>(e.reportedModel==null||e.reportedModel===profile.model) &&
+      (e.reportedEffort==null||e.reportedEffort===profile.effort)) : null;
+  return {at:row.first_seen,thread:row.thread_id,turn:row.source_turn_id,version:p.promptVersion,
+    settingsMatch,reportedModel:completed.find(e=>e.reportedModel!=null)?.reportedModel??null,
+    model:p.model,requested:p.configuredReasoningEffort,source:p.parentReasoningEffort,
+    reported:proof?p.reasoningEffort:null,responseId:p.responseId,hashMatches:matches,
+    linked:!!(matches&&settingsMatch&&p.responseId&&evidence.some(e=>e.kind==='requested')&&completed.length),
+    effortCaution:proof && !p.reasoningEffort && p.parentReasoningEffort!==p.configuredReasoningEffort
+      ?'Backend may inherit source effort':undefined};
+}
+export function returnEvidence(row, events) {
+  const {responseId}=JSON.parse(row.raw_json);
+  const matches=events.filter(e=>responseId&&e.prediction_id===row.id&&e.responseId===responseId);
+  return {
+    lastCatchUpAt:matches.find(e=>e.kind==='receipt'&&e.site==='catch_up')?.at??null,
+    lastShownAt:matches.find(e=>e.kind==='interaction'&&e.action==='shown')?.at??null
+  };
+}
+export function latest(id) {
+  const db=new DatabaseSync(path.join(runtime,'records.sqlite3'),{readOnly:true});
+  try{
+    const rows=db.prepare(`SELECT id,first_seen,thread_id,source_turn_id,raw_json FROM predictions WHERE host='local' ${id?'AND thread_id=?':''} ORDER BY first_seen DESC LIMIT 3`).all(...id?[id]:[]);
+    // A bounded verification read on demand. No background scans or exposure of draft text.
+    const events=db.prepare(`SELECT payload_json FROM (SELECT kind,payload_json FROM events ORDER BY id DESC LIMIT 2000)
+      WHERE kind IN ('personal_draft_requested','personal_draft_completed')`).all().map(r=>JSON.parse(r.payload_json));
+    const expected=rows.some(r=>JSON.parse(r.raw_json).personalDraft)?profiles():{};
+    // Only timestamps for these three originals. Missing evidence is not a negative.
+    const interactions=rows.length?db.prepare(`SELECT prediction_id, at, kind,
+      json_extract(payload_json,'$.prediction.responseId') AS responseId,
+      json_extract(payload_json,'$.action') AS action, json_extract(payload_json,'$.site') AS site
+      FROM (SELECT id, prediction_id, at, kind, payload_json FROM events ORDER BY id DESC LIMIT 2000)
+      WHERE prediction_id IN (?,?,?) AND kind IN ('receipt','interaction') ORDER BY id DESC`)
+      .all(...[0,1,2].map(i=>rows[i]?.id??null)):[];
+    return rows.map(r=>({...auditReceipt(r,expected,events),...returnEvidence(r,interactions)}));
+  }finally{db.close();}
+}
+export function ready(info){
+  return info?.state==='recording' && Math.abs(Date.now()-Date.parse(info.at))<=25000 &&
+    (info.appVersion===version || ['validated','cached'].includes(info.profileMode)) &&
+    info.targets?.length>0 && info.targets.every(t=>t.connected && t.capture?.state==='compatible');
+}
+async function main([action='status',link]){
+  const id=link?chatId(link):null, before=readState();
+  if(['enable','disable'].includes(action)&&link)throw Error('Use original or 04 for a named chat');
+  const next=action==='status'?before:change(before,action,id);
+  if(action!=='status'){
+    const info=JSON.parse(fs.readFileSync(path.join(runtime,'status.json'),'utf8'));
+    if(next.enabled&&(!ready(info)))throw Error('Need fresh reviewed recorder');
+    const temp=settings+'.'+process.pid;
+    try{
+      fs.writeFileSync(temp,JSON.stringify(next)+'\n',{flag:'wx'});
+      const pages=await inPages(c=>attach(c,info.appVersion,next));
+      if(next.enabled&&pages.some(r=>r.state!=='active'))throw Error('Sampler unavailable: '+JSON.stringify(pages));
+      fs.renameSync(temp,settings);
+    }catch(e){
+      await inPages(c=>attach(c,info.appVersion,before)).catch(()=>{});
+      if(fs.existsSync(temp))fs.unlinkSync(temp);
+      throw e;
+    }
+  }
+  const info=JSON.parse(fs.readFileSync(path.join(runtime,'status.json'),'utf8'));
+  const pages=await inPages(c=>evaluate(c,statusExpr));
+  if(id)for(const page of pages)if(page.last?.threadId!==id)page.last=null;
+  const revision=payload(next).revision;
+  const installed=pages.every(p=>next.enabled?p.state==='active'&&p.revision===revision:p.state==='native');
+  console.log(JSON.stringify({selected:choose(next,id),defaultMode:choose(next),installed,recorderReady:ready(info),appVersion:info.appVersion,delivery:info.targets?.map(t=>t.delivery),trialThread:next.trialThread,expectedRevision:revision,pages,receipts:latest(id)},null,2));
+}
+if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)await main(process.argv.slice(2));

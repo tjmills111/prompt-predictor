@@ -1,0 +1,20 @@
+version = 1
+name = "Prompt Predictor"
+
+[setup]
+script = ""
+
+[setup.win32]
+script = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Manage.ps1 -Action Check'
+
+[[actions]]
+name = "Set up Prompt Predictor"
+icon = "run"
+command = '.\Setup.cmd'
+platform = "win32"
+
+[[actions]]
+name = "Check predictions"
+icon = "test"
+command = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Manage.ps1 -Action Status'
+platform = "win32"

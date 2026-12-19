@@ -1,15 +1,35 @@
-# Prompt Predictor for Windows Codex
+# Prompt Predictor for Codex
 
-Open this repository in local Codex and ask: **“Install Prompt Predictor from this repository and verify that it works.”** Keep the repository in a local folder outside cloud sync. Codex handles dependencies, preflight, installation and checks. You handle sign-in, necessary security approvals, a convenient time to reopen Codex, and confirming a suggestion during normal use.
+Get a suggested next message after a reply. Press **Tab** to edit it, type your own, or ignore it. You decide what to send.
 
-## Supported setup
+## Start here on Windows 11
 
-Windows 11, Codex build `26.1111.2228.0`, default file-based ChatGPT authentication, native predictions enabled and access to `gpt-6.1-sol`. The reviewed path uses an eligible personal Pro account. Check actual feature and model access. A subscription label alone cannot establish compatibility. No separate API key is needed. This is a fresh installer. Existing or partial installations require separate handling.
+1. Open this repository as a **local project** in the Windows ChatGPT desktop app with Codex. A downloaded and extracted copy works too.
+2. In a new local chat, say **Set this up**. Codex checks the app and installs the shortcut after your approval. If you prefer a button, run **Set up Prompt Predictor** from project actions when available, or double-click **Setup.cmd**.
+3. Save your work, **fully quit ChatGPT** including the tray, then open **ChatGPT with Prompt Predictor** from Windows Start. Use that shortcut each time. You can pin it.
+4. Return to this project and say **Verify my predictions**. A first draft can take another ordinary exchange. Look for `[AI draft]` and `[End AI draft]`. If you see “No useful next message suggested.”, ignore it.
 
-## Instructions for Codex
+The repository can be moved after installation. Opening a folder alone does not install software. A new Windows worktree can run a compatibility check. The app may request permission to run local commands.
 
-1. Read [the installation request](package/INSTALL-WITH-AI.md) and [package requirements](package/README.md). Check OS, app build, account eligibility and existing installation before changing the machine. Explain any specific blocker. Use the supplied Check and Install actions.
-2. Use the included `package/` directory. Verify its `manifest.json` SHA-256 is `20878ad58e291d714212df0be3bc2532eac8cf3ae3eda32f497fe23386aa956f` and verify every listed file against the manifest before running any package code. Preserve the exact bytes. If verification fails, stop. For a link-only install, obtain [the tagged release](https://github.com/tjmills111/prompt-predictor/releases/tag/v0.1.0-pilot.4), verify the ZIP against SHA256SUMS.txt and the pinned hash in [RELEASE.json](RELEASE.json), and apply the same manifest checks after extraction.
-3. Follow the package instructions through [working-use verification](PILOT.md). Explain the per-user certificate, local proxy, recorder and startup changes before requesting access. Leave the verified installation running.
+## Before you approve
 
-The predictor keeps recent finished suggestions available when moving among chats. A suggestion remains an editable preview. Tab accepts it and you decide whether to send. The tracker stores evidence locally. This release has passed package tests and personal runtime checks. A fresh teammate installation is still unobserved.
+This is an independent **Windows pilot** for fresh installs. It requires a signed-in account with composer predictions enabled, eligible local chats, access to GPT-6.3 Astra and the default Codex history location. The reviewed app build is **26.1212.5555.0**. App updates can break compatibility. Fresh teammate setup and first visible use still need verification.
+
+- The shortcut starts the installed app with local debugging on **127.0.0.1:19227**. Other programs on your PC could control the open app through that port. Use only on a trusted, permitted machine.
+- The recorder stores draft text, interactions, related messages and identifiers under `%LOCALAPPDATA%\GreyPredictionComposer\capture` across local chats. This history stays on your PC. Use a single account on this Windows profile. The first eligible account is bound by hash for custom predictions. Recording can still observe native drafts after an account change.
+- The app requests predictions through your signed-in account using the full [04 prompt](delivery/04.txt) at medium effort. Eligible live and return requests can consume usage. No messages are sent automatically. There is no shared tracker.
+- Setup uses the app's bundled runtime. It adds one Start shortcut and a local copy under `%LOCALAPPDATA%\GreyPredictionComposer\app`. It leaves the original shortcut, Windows proxy, certificate store and sign-in startup alone.
+
+## If something goes wrong
+
+Ask Codex to **check Prompt Predictor status**. Installation, active recording, a delivered 04 draft and a visible suggestion are separate checks. A compatibility error means stop and report the app version. Keep any existing pilot or custom installation intact. This package has no migration or upgrade action. Previous pilot users should use the instructions in their original release.
+
+To return to ordinary use, fully quit and open ChatGPT normally. To remove the new shortcut and disable this installation, fully quit, wait about a minute for the recorder to stop, then run this from the extracted project in a separate Windows PowerShell window.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Manage.ps1 -Action Remove
+```
+
+Removal retains your local files and history. A later fresh install will stop if it finds those files. Keep them until you have reviewed what to preserve. No automatic cleanup or re-enrollment.
+
+[MIT license](LICENSE) · [Installation and verification details](AGENTS.md)
