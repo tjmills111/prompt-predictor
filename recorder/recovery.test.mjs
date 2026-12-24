@@ -6,6 +6,64 @@ import path from 'node:path';
 import { Store } from './store.mjs';
 import { RecoveryGate, IncompatibleCapture, isTemporary } from './recovery.mjs';
 
+test('slow wake delivery setup respects policy, epoch changes and ordinary retry bounds',async()=>{
+  let now=0,calls=0;const g=new RecoveryGate(()=>now),wait=async ms=>{now+=ms;};
+  const missing=async()=>{calls++;return {state:'missing_loader'};};
+  await g.attachDelivery(missing,()=>true,wait);assert.equal(calls,3);
+  now+=3600000;g.poll();calls=0;
+  const result=await g.attachDelivery(async()=>{
+    if(++calls===1)throw Error('Debugger timeout: Runtime.evaluate');
+    return {state:calls<6?'unavailable':'active'};
+  },()=>true,wait);
+  assert.equal(result.state,'active');assert.equal(calls,6);
+  for(const [state,expected] of [['ambiguous_loader',1],['preference_off',3],['active',1]]){
+    calls=0;await g.attachDelivery(async()=>{calls++;return {state};},()=>true,wait);
+    assert.equal(calls,expected);
+  }
+  calls=0;await g.attachDelivery(missing,()=>calls===0,wait);assert.equal(calls,1);
+});
+
+test('lid close, brief wake, long standby during attach, then slow app readiness',()=>{
+  let now=0;const g=new RecoveryGate(()=>now),key='page';
+  const disconnected=()=>g.fail(key,Error('Debugger disconnected'));
+  disconnected();g.offline(false,false);
+  now=2328000;assert.ok(g.poll()); // 20:49:56
+  assert.equal(g.offline(false,false),false);
+  assert.equal(disconnected().attempts,1);
+  g.incomplete(true,false,false);
+  now+=10439000;assert.ok(g.poll()); // 23:43:55
+  assert.equal(g.incomplete(true,false,false),false);
+  now+=16500;g.poll();
+  assert.equal(g.fail(key,Error('Debugger timeout: Runtime.enable')).attempts,1);
+  assert.equal(g.incomplete(true,false,false),false);
+  for(let i=0;i<66;i++){
+    now+=2000;assert.equal(g.poll(),false);
+    if(g.ready(key))assert.equal(disconnected().blocked,false);
+    assert.equal(g.incomplete(true,false,false),false);
+  }
+  assert.ok(g.state(key).attempts>3);
+  now=g.state(key).nextAt;assert.ok(g.ready(key));
+  assert.equal(g.incomplete(true,true,false),false);
+  g.healthy(key,now-30000);assert.equal(g.state(key).attempts,0);
+});
+
+test('wake grace is bounded, protects late discovery and never reopens a hard failure',()=>{
+  let now=0;const g=new RecoveryGate(()=>now);
+  g.fail('hash',new IncompatibleCapture('Debugger timeout'));
+  g.fail('unknown',Error('unexpected response'));
+  g.offline(false,false);now+=3600000;g.poll();
+  for(let elapsed=0;elapsed<=180000;elapsed+=2000){
+    g.poll();
+    assert.equal(g.offline(false,false),elapsed>=180000);
+    assert.equal(g.incomplete(true,false,false),elapsed>=180000);
+    assert.equal(g.incomplete(true,false,true),elapsed>=90000);
+    assert.ok(!g.ready('hash')&&!g.ready('unknown'));
+    now+=2000;
+  }
+  assert.equal(g.offline(true,false),false);
+  g.offline(false,false);now+=45001;assert.ok(g.offline(false,false));
+});
+
 test('temporary failures back off, exhaust three retries, and require a new lifecycle or explicit reset',()=>{
   let now=0;const g=new RecoveryGate(()=>now),key='target';
   for(const delay of [2000,5000,15000]){

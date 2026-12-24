@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {Store} from '../recorder/store.mjs';
 import {profiles} from '../delivery/profile.mjs';
-import {collect,freeze,finish,validate} from './review.mjs';
+import {current} from '../delivery/markers.mjs';
+import {priorProfile,collect,freeze,finish,validate} from './review.mjs';
 import {stats,chart,labels} from './report.mjs';
 
 function fixture(t){
@@ -49,6 +50,19 @@ test('only exact eligible targets with prior context enter a review',t=>{
   assert.equal(collect(db,h,1,new Date(+now+172800000)).originals,0);
   assert.throws(()=>collect(db,h,0,now));
 });
+test('review keeps marker context and separates earlier installation profiles',t=>{
+  const {db,h,now}=fixture(t);
+  const body='Consider costs', formatting={...current,body};
+  const text='\n'+current.open+' '+body+'\n\n'+current.close+'\n\n';
+  const update=predictionProfileHash=>db.prepare("UPDATE predictions SET text=?,raw_json=? WHERE id='ok'")
+    .run(text,JSON.stringify({text,formatting,predictionProfileHash}));
+  update(profiles()['04'].formattedHash);
+  db.prepare("UPDATE submissions SET text=? WHERE turn_id='ok' AND item_id='selected'").run('before'+text+'after');
+  assert.deepEqual(collect(db,h,7,now).cases[0].spans,{status:'intact',inside:body,before:'before\n',after:'\n\nafter'});
+  update(priorProfile);
+  assert.equal(collect(db,h,7,now).cases.length,0);
+  assert.equal(collect(db,h,7,now,priorProfile).cases.length,1);
+});
 test('pivots and unknowns outside close fit, Monday boundaries',()=>{
   const s=stats([...labels,'Unassessed'].map(outcome=>({outcome})));
   assert.equal(s.rate,'50%');assert.equal(s.n,5);
@@ -63,11 +77,16 @@ test('immutable snapshots, safe notes and overlap handled once',t=>{
     const form=JSON.parse(fs.readFileSync(file,'utf8'));
     assert.throws(()=>finish(id,dir));
     Object.assign(form.ratings[0],{outcome:i?'Mostly Wrong':'One Shot',reason:'<script>bad</script>'});
+    assert.throws(()=>validate(b,form),/summary/);
+    Object.assign(form.summary,{finding:'<script>unsafe</script>',cases:[2],limits:'One case',nextTest:'Compare like tasks'});
+    assert.throws(()=>validate(b,form),/summary/);
+    form.summary.cases=[1];
     assert.throws(()=>validate({...b,zone:'elsewhere'},form));
     fs.writeFileSync(file,JSON.stringify(form));
     const html=fs.readFileSync(finish(id,dir),'utf8');
     assert.ok(!html.includes('<script>'));
     assert.ok(html.includes('&lt;script&gt;'));
+    assert.ok(html.includes('Compare like tasks')&&html.includes('Cases 1'));
     assert.equal(html.split('Personal trends')[1].match(/100%<\/b>/g).length,2);
     form.ratings[0].reason='new';
     fs.writeFileSync(file,JSON.stringify(form));

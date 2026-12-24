@@ -9,11 +9,11 @@ import {install} from './sampler.mjs';
 import {policyDecision} from './policy.mjs';
 
 const bindings={
-  GaA7:'d4c9ae08914b5d4e6283ccd778c8060e7afcbdb60218479d0557b5799b902de2',
-  TL6G:'c3aaf4b029bf936c9a3a1eba488e53a35cbc4b1d63c5927d7de32ac6cf89ce17',
-  q77y:'266550826e1c5d7ff837e3d8ea0e8b28fbb76b5f12024ff4d12734c57115f269',
-  izap:'2d56c7dd34b00311c2eef261036d239b0b81e3e236b03432d63537331d5335b3',
-  ZG9f:'6a2d956d77aa6b0dec413ceb7f0253589c6ed1f25c6b8a6a7c6c0f1ddbe8fa46'
+  J3me:'366b93df968376c78cc0eeeb5f1b50c44f69a0539bde5b48dc2086effef7796d',
+  iQ1J:'31624008f361dc52597233f917ed81952cf5ef2b4933be0193c1cc4585dd612f',
+  nQsk:'b8316eb4934e86151ee86e30e7eff09239e03b64b74ec67ca6520026826d658c',
+  YT6X:'8c992935710c4a08ad6fd201a782b57303f6ed0ba5629a02ef63181f4ee6a479',
+  ZG9f:'ab75e602ab8a5fb7a0b515724515aa7a2c243679664a31512c1d71289a1b35b6'
 };
 const runtime=path.join(os.homedir(),'AppData/Local/GreyPredictionComposer/capture');
 const settings=path.join(runtime,'personal-drafts.json');

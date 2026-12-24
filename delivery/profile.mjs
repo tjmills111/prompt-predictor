@@ -1,7 +1,8 @@
+import {current,previous,legacy} from './markers.mjs';
 import { buildTrial } from '../evaluation/lab/trial.mjs';
 import { createHash } from 'node:crypto';
 
-export const version = '26.1212.5555.0';
+export const version = '26.1218.6710.0';
 export const digest = text => createHash('sha256').update(text).digest('hex');
 export const model = 'gpt-6.3-astra';
 export const effort = 'medium';
@@ -19,7 +20,7 @@ export function profiles() {
     const selected=select({},'build',{threadId:'build',version:key});
     const body=selected.prompt;
     const prompt=body+suffix;
-    return [key,{prompt,promptVersion:'pp-'+key+'-'+digest(body).slice(0,12),model,effort,
+    return [key,{...(key==='04'?{markers:[current,previous,legacy]}:{}),prompt,promptVersion:'pp-'+key+'-'+digest(body).slice(0,12),model,effort,
       originalHash:digest(body),formattedHash:digest(prompt),bytes:Buffer.byteLength(prompt)}];
   }));
 }

@@ -21,10 +21,15 @@ export function chart(rows,weekly){
   if(!lines.length)return '<p>No assessed originals in this view.</p>';
   return '<table><thead><tr><th>'+(weekly?'Week of':'Date')+'</th><th>Outcome mix</th><th>Rated</th><th>Close fit</th></tr></thead><tbody>'+lines.join('')+'</tbody></table>';
 }
-export function report(b,rows,history){
+export function report(b,rows,history,summary){
   const rated=stats(rows);
   const legend=labels.map((v,i)=>'<span><i style="background:'+colors[i]+'"></i>'+v+'</span>').join('');
   const tile=(value,label)=>'<section><strong>'+value+'</strong>'+label+'</section>';
+  const takeaway=!summary?.finding?'':`<article><small>REVIEW FINDING · Cases ${summary.cases.map(esc).join(', ')}</small>
+<h2>${esc(summary.finding)}</h2>
+${summary.counterexample?'<p><b>Counterexample</b> · '+esc(summary.counterexample)+'</p>':''}
+${summary.nextTest?'<p><b>Next test</b> · '+esc(summary.nextTest)+'</p>':''}
+<p><b>Limits</b> · ${esc(summary.limits)}</p></article>`;
   const exclusions=Object.entries(b.excluded).map(([k,v])=>esc(k)+' ('+v+')').join(', ')||'none';
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
@@ -46,6 +51,7 @@ summary{font-weight:650;cursor:pointer}details{overflow-wrap:anywhere}article{ov
 <div class="grid">${tile(b.originals,'Local originals')}${tile(rows.length,'Reviewable')}${tile(rated.n,'Assessed')}${tile(rated.rate,'Close fit · '+rated.close+' of '+rated.eligible)}</div>
 <p>Close fit counts One Shot and Small Tweak among assessed cases excluding User Pivot. A small sample can move sharply. Acceptance, fit and usefulness answer different questions.</p>
 <p>${new Set(rows.map(r=>JSON.stringify(r.target))).size} distinct sends · ${rows.filter(r=>r.shown).length} with a shown event · ${rows.filter(r=>r.accepted).length} with an acceptance event · ${rows.length-rated.n} unassessed. Missing events do not establish rejection. Exclusions: ${exclusions}.</p>
+${takeaway}
 <h2>This review</h2>${legend}<article>${chart(rows.filter(r=>r.outcome!=='Unassessed'),false)}</article>
 <h2>Personal trends</h2><p>First assessed result per original across matching reviews through this cutoff. Only observed periods appear. Weeks start Monday and can be partial. Counts follow the legend order.</p>
 ${legend}<article><h3>Weekly</h3>${chart(history,true)}</article><article><h3>Daily</h3>${chart(history,false)}</article>

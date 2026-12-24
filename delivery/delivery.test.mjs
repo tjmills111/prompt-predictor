@@ -43,7 +43,8 @@ test('per-chat opt-in, explicit rollback and malformed targets',()=>{
   assert.throws(()=>chatId(''));
   assert.throws(()=>chatId('https://example.com/'+id));
 });
-const markedText='\n[AI draft] test\n\n[End AI draft]\n\n';
+const markedText='\n[AI draft] test\n\n[End Prompt Predictor draft — Automatic context. Predictor drafted this from the preceding conversation without seeing any comments the user adds. The user may have read all, some or none of it. Interpret the message in the context of the evolving conversation and exercise independent judgment in advancing what the user is reaching for.]\n\n';
+const previousText='\n[AI-generated draft from Prompt Predictor] test\n\n[End Prompt Predictor draft — Automatic context. Sending a draft can authorize work and delegate substantial judgment without implying personal endorsement of every premise. Read the whole message together, including any accompanying comments. Evaluate the ideas on their merits and act decisively within the scope of the request.]\n\n';
 test('retiring the one-chat formatting setting preserves selection',()=>{
   assert.deepEqual(parseSelection({...enabled,formatThread:id}),enabled);
 });
@@ -59,20 +60,25 @@ test('original prompt survives handoff, duplicates coalesce, 04 is isolated, shu
   const client={loadingStatus:'Ready',getContext:()=>({user:{userID:'u',customIDs:{account_id:'a'}}}),getDynamicConfig:()=>({details:{reason:'test:Recognized'},value:{abl:['blocked']}})};
   scope.__STATSIG__={instances:{k:client}};
   const window={addEventListener:(_,f)=>listeners.add(f),removeEventListener:(_,f)=>listeners.delete(f)};
-  let hold;
+  let hold,serverError;
   const send=async(_, {request:{id,method,params}})=>{
     let result;
     if(method==='thread/read')result={thread:{id:params.threadId,modelProvider:'openai',reasoningEffort:'medium'}};
     else{
       assert.equal(method,'thread/sample');calls.push(params);
       if(hold)await hold();
+      const error=serverError?.(params);
+      if(error){
+        for(const receive of replies)receive({message:{id,error}});
+        return;
+      }
       result={sourceTurnId:params.expectedTurnId,responseId:'fixture',text:JSON.stringify({suggestion:params.expectedTurnId==='blank'?null:
-        params.expectedTurnId==='spaces'?'  \n ':params.expectedTurnId==='empty'?'':params.expectedTurnId==='marked'?' [AI draft] test [End AI draft] ':'test'})};
+        params.expectedTurnId==='spaces'?'  \n ':params.expectedTurnId==='empty'?'':params.expectedTurnId==='previous'?previousText:params.expectedTurnId==='wrapped'?markedText:params.expectedTurnId==='marked'?' [AI draft] test [End AI draft] ':'test'})};
     }
     for(const receive of replies)receive({message:{id,result}});
   };
-  const w=k=>({GaA7:{appServices:services},TL6G:{O:{subscribe:(_,f)=>{replies.add(f);return ()=>replies.delete(f)}}},
-    q77y:{P:x=>x},ZG9f:{A:class {constructor(cb){return cb}}},izap:{Y:send}}[k]);
+  const w=k=>({J3me:{appServices:services},iQ1J:{O:{subscribe:(_,f)=>{replies.add(f);return ()=>replies.delete(f)}}},
+    nQsk:{P:x=>x},ZG9f:{A:class {constructor(cb){return cb}}},YT6X:{Y:send}}[k]);
   const url='app://-/index.html',document={scripts:[{src:new URL('./assets/348410.16b721b2ab.js',url).href}]};
   const run=Function('globalThis','window','crypto','document','location','loaderStub','console',
     'return ('+String(install).replace('(await import(loader)).__webpack_require__','loaderStub')+')')(scope,window,webcrypto,document,{href:url},w,{info:(_,s)=>log.push(JSON.parse(s))});
@@ -84,15 +90,15 @@ test('original prompt survives handoff, duplicates coalesce, 04 is isolated, shu
   assert.equal(listeners.size,0);
   assert.equal(replies.size,0);
   const script=document.scripts[0].src;
-  const attempt=async()=>run({...baseline,account:digest('a'),bindings:{GaA7:digest(String(w.m.GaA7))},
+  const attempt=async()=>run({...baseline,account:digest('a'),bindings:{J3me:digest(String(w.m.J3me))},
     prompts:profiles(),engine:baseline.defaultMode,revision:'test'},choose,policyDecision);
-  w.m={GaA7:function servicesFixture(){}};
+  w.m={J3me:function servicesFixture(){}};
   document.scripts=[{src:'https://example.org/assets/348410.123.js'}];
   assert.equal((await attempt()).state,'missing_loader');
   document.scripts=[{src:script},{src:script}];
   assert.equal((await attempt()).state,'ambiguous_loader');
   document.scripts=[{src:'app://-/assets/348410.aabbcc1234.js'}];
-  const changed=await run({...baseline,bindings:{GaA7:digest('different')}},choose,policyDecision);
+  const changed=await run({...baseline,bindings:{J3me:digest('different')}},choose,policyDecision);
   assert.equal(changed.state,'changed_binding');assert.equal(services.cumberbatch,native);
   assert.equal((await attempt()).state,'active');
   await apply(baseline);
@@ -203,6 +209,11 @@ test('original prompt survives handoff, duplicates coalesce, 04 is isolated, shu
   assert.equal(marked.predictionProfileHash,profiles()['04'].formattedHash);
   assert.equal(calls.at(-1).prompt,profiles()['04'].prompt);
   assert.equal((await request(id,'bare')).text,marked.text);
+  const wrapped=await request(id,'wrapped');
+  assert.equal(wrapped.text,markedText);
+  assert.equal(wrapped.formatting.version,3);
+  assert.equal((await request(id,'previous')).text,markedText);
+  assert.equal(wrapped.formatting.body,'test');
   assert.equal((await request(id,'blank')).text,blank.text);
   assert.equal((await request(other,'plain')).text,markedText);
   await apply(change(enabled,'original',id));
@@ -217,6 +228,66 @@ test('original prompt survives handoff, duplicates coalesce, 04 is isolated, shu
   await run({...baseline,engine:'account',account:digest('other'),bindings:{},prompts},choose,policyDecision);
   assert.equal(await request(id,'different-account'),'native');
   assert.equal(log.at(-1).kind,'native_fallback');
+  await apply(enabled);
+  // A view stops waiting, but its catch-up job can finish while another chat advances.
+  const turnStarted=(threadId,turn)=>listeners.forEach(f=>f({data:{type:'mcp-notification',
+    hostId:'local',method:'turn/started',params:{threadId,turn:{id:turn}}}}));
+  const timeout={code:-32603,message:'sample timed out'};
+  let attempts=0;
+  serverError=()=>++attempts===1?timeout:null;
+  const [recovered,shared]=await Promise.all([request(id,'slow'),request(id,'slow','catch_up')]);
+  assert.equal(recovered.text,markedText);
+  assert.equal(recovered,shared);
+  assert.equal(attempts,2);
+  assert.deepEqual(calls.at(-1),calls.at(-2));
+  assert.deepEqual(log.filter(e=>e.sourceTurnId==='slow'&&e.kind==='requested').map(e=>e.retry),[false,true]);
+  serverError=()=>timeout;
+  const limit=calls.length;
+  assert.equal(await request(id,'exhausted','catch_up'),null);
+  assert.equal(await request(id,'exhausted','catch_up'),null);
+  assert.equal(calls.length,limit+2);
+  assert.equal(log.at(-1).sampleTimeout,true);
+  serverError=()=>({...timeout,message:'other error'});
+  assert.equal(await request(id,'unrelated'),null);
+  assert.equal(calls.length,limit+3);
+  serverError=()=>{turnStarted(other,'newer');return timeout};
+  assert.equal(await request(other,'stale'),null);
+  assert.equal(calls.length,limit+4);
+  serverError=null;
+  const beforeSwitch=calls.length;
+  const busy=new Promise(resolve=>{entered=resolve});
+  hold=()=>new Promise(resolve=>{release=resolve;entered()});
+  const away=request(id,'away','catch_up');
+  await busy;
+  const view=new AbortController();
+  const waiting=Promise.race([away,new Promise(resolve=>view.signal.addEventListener('abort',()=>resolve('left')))]);
+  view.abort();
+  assert.equal(await waiting,'left');
+  hold=null;
+  turnStarted(other,'busy-0');
+  await request(other,'busy-0');
+  release();
+  const saved=await away;
+  assert.equal(saved.text,markedText);
+  for(let i=1;i<=40;i++){
+    const turn='busy-'+i;
+    turnStarted(other,turn);
+    assert.equal((await request(other,turn)).sourceTurnId,turn);
+  }
+  assert.equal(await request(id,'away','catch_up'),saved);
+  assert.equal(calls.length,beforeSwitch+42);
+  const returns=log.filter(e=>e.kind==='return_result'&&e.sourceTurnId==='away');
+  assert.deepEqual(returns.map(e=>e.cache),['miss','reuse']);
+  assert.ok(returns.every(e=>e.waitMs>=0&&e.responseId===saved.responseId&&!('text' in e)));
+  // Repeated notifications must not discard the latest entry.
+  turnStarted(other,'busy-40');
+  await request(other,'busy-40','catch_up');
+  assert.equal(calls.length,beforeSwitch+42);
+  assert.equal(await request(other,'busy-0','catch_up'),null);
+  // Still bounded when genuinely distinct chats fill the cache.
+  for(let i=0;i<32;i++)await request('distinct-'+i,'t');
+  assert.notEqual(await request(id,'away','catch_up'),saved);
+  assert.equal(calls.length,beforeSwitch+75);
   await apply(change(trial,'disable'));
 });
 

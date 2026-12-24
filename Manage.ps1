@@ -16,8 +16,12 @@ if(!$Worker){
     $cmd='"'+$shellExe+'" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$PSCommandPath+'" -Action '+$Action+' -Worker '+$ticket
     $cmd+=' -Days '+$Days
     $startup=New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ShowWindow=[uint16]0}
-    $job=Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=$cmd;ProcessStartupInformation=$startup}
-    if($job.ReturnValue -ne 0){throw 'Unable to start native Windows worker'}
+    try {
+        $job=Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=$cmd;ProcessStartupInformation=$startup}
+        if($job.ReturnValue -ne 0){throw "Windows code $($job.ReturnValue)"}
+    } catch {
+        throw "Windows could not start the local check. Confirm local command approval and device policy with IT. Do not change security settings. Details: $($_.Exception.Message)"
+    }
     $deadline=(Get-Date).AddSeconds(70)
     while(!(Test-Path -LiteralPath $receipt)){
         if((Get-Date) -gt $deadline){throw "Operation unconfirmed. Inspect process $($job.ProcessId) before retrying."}
@@ -27,7 +31,10 @@ if(!$Worker){
     Remove-Item -LiteralPath $receipt
     $result | ConvertTo-Json -Depth 6
     if(!$result.success){exit 1}
-    if($Action -eq 'Install'){Write-Output 'Save work, fully quit ChatGPT and open ChatGPT with Prompt Predictor from Start. Return here and ask Codex to verify.'}
+    if($Action -eq 'Install'){
+        Write-Output 'Save work, fully quit ChatGPT from the tray by the clock, then search Start for ChatGPT with Prompt Predictor.'
+        Write-Output "Return to this chat or open this local project in Codex and ask Verify my predictions: $PSScriptRoot"
+    }
     exit 0
 }
 $receipt=Join-Path $PSScriptRoot "operation-$Worker.json"

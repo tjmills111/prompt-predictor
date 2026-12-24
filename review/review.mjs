@@ -9,12 +9,14 @@ import {assessTarget,messageText} from '../recorder/history.mjs';
 import {draftSpans} from '../recorder/store.mjs';
 import {report,labels} from './report.mjs';
 
-const profile=profiles()['04'].formattedHash;
+const currentProfile=profiles()['04'].formattedHash;
+// The released pilot.5 and pilot.6 archives share the same formatted 04 request.
+export const priorProfile='210f13e620ba20a738915204aad9220ee3b93863461b60a646315fef7ea35c4c';
 const home=path.join(os.homedir(),'PromptPredictorReviews');
 const read=f=>JSON.parse(fs.readFileSync(f,'utf8').replace(/^\uFEFF/,''));
 const save=(f,data)=>fs.writeFileSync(f,JSON.stringify(data,null,2),{flag:'wx'});
 const open=f=>new DatabaseSync(f,{readOnly:true});
-export function collect(db,history,days,now=new Date()){
+export function collect(db,history,days,now=new Date(),profile=currentProfile){
   if(!Number.isInteger(days)||days<1||days>366)throw Error('Choose 1 to 366 calendar days');
   const from=new Date(now);
   from.setHours(0,0,0,0);
@@ -55,7 +57,7 @@ export function collect(db,history,days,now=new Date()){
       source:[p.thread_id,p.source_turn_id],target:[p.targetThread,p.targetTurn,p.targetItem],
       sequence:context.filter(x=>x.type==='userMessage'||x.phase==='final_answer').map(x=>x.type),
       link:p.kind,model:p.chat_model??original.parentModel??null,requests,answers,
-      suggestion:p.text,actual:p.actual,spans:original.formatting?.version===1?draftSpans(original,p.actual):null,
+      suggestion:p.text,actual:p.actual,spans:draftSpans(original,p.actual)??null,
       interactions:signals.get(p.id)??[]});
   }
   return batch;
@@ -67,7 +69,9 @@ export function freeze(batch,dir=home){
   const folder=path.join(dir,randomUUID());
   fs.mkdirSync(folder);
   save(path.join(folder,'cases.json'),batch);
-  save(path.join(folder,'ratings.json'),{snapshot:key,ratings:batch.cases.map(c=>({
+  save(path.join(folder,'ratings.json'),{snapshot:key,
+    summary:{finding:'',cases:[],counterexample:'',nextTest:'',limits:''},
+    ratings:batch.cases.map(c=>({
     id:c.id,outcome:null,reason:'',usefulness:'unknown',improvement:''}))});
   return {folder,eligible:batch.cases.length,excluded:batch.excluded,originals:batch.originals};
 }
@@ -75,10 +79,11 @@ export function freeze(batch,dir=home){
 export function prepareReview(runtime,days){
   const meta=read(path.join(runtime,'team-install.json'));
   const manifest=fs.readFileSync(path.join(runtime,'app/manifest.json'));
-  const allowed=['eabc9ae85dddc7e2ec13bb4faca2a6fb40a76f53b4b7bc3f7ba92363e086922e',
-    digest(fs.readFileSync(new URL('../manifest.json',import.meta.url)))];
+  const prior=['eabc9ae85dddc7e2ec13bb4faca2a6fb40a76f53b4b7bc3f7ba92363e086922e',
+    '500fea2297c9248e1fe87f3bfeb18debe5d4df1e77763b3bb3e107df99e5f22a'];
+  const allowed=[...prior,digest(fs.readFileSync(new URL('../manifest.json',import.meta.url)))];
   if(meta.owner!=='prompt-predictor-native'||!allowed.includes(meta.manifest)||digest(manifest)!==meta.manifest)
-    throw Error('Expected a matching team installation or pilot.5');
+    throw Error('Expected a matching team installation or pilot.5/6');
   const file=path.join(runtime,'capture/records.sqlite3');
   if(!fs.existsSync(file))return {eligible:0,message:'No recorder database yet. Start the installed shortcut and use a local chat first.'};
   const db=open(file);
@@ -87,13 +92,21 @@ export function prepareReview(runtime,days){
     const index=path.join(os.homedir(),'.codex/thread_history_1.sqlite');
     if(fs.existsSync(index)){history=open(index);history.exec('BEGIN');}
     db.exec('BEGIN');
-    return freeze(collect(db,history,days));
+    return freeze(collect(db,history,days,new Date(),prior.includes(meta.manifest)?priorProfile:currentProfile));
   }finally{history?.close();db.close();}
 }
 
 export function validate(batch,form){
-  if(form.snapshot!==digest(JSON.stringify(batch))||batch.profile!==profile||form.ratings.length!==batch.cases.length)
+  if(form.snapshot!==digest(JSON.stringify(batch))||![currentProfile,priorProfile].includes(batch.profile)||form.ratings.length!==batch.cases.length)
     throw Error('Snapshot or case count changed');
+  if(batch.cases.length){
+    const s=form.summary;
+    if(!s||!['finding','limits'].every(k=>typeof s[k]==='string'&&s[k].trim())||
+       typeof s.nextTest!=='string'||typeof s.counterexample!=='string'||!Array.isArray(s.cases)||
+       !s.cases.length||s.cases.some(n=>!Number.isInteger(n)||n<1||n>batch.cases.length)||
+       new Set(s.cases).size!==s.cases.length)
+      throw Error('Include the finding, unique supporting case numbers and limits in summary');
+  }
   return batch.cases.map((c,i)=>{
     const r=form.ratings[i];
     if(r.id!==c.id||![...labels,'Unassessed'].includes(r.outcome)||!r.reason?.trim()||
@@ -109,8 +122,9 @@ export function finish(id,dir=home){
   const folder=path.join(dir,id);
   const batch=read(path.join(folder,'cases.json'));
   const file=path.join(folder,'completed.json');
-  const rows=validate(batch,read(path.join(folder,'ratings.json')));
-  const done={profile,zone:batch.zone,cutoff:batch.cutoff,rubric:batch.rubric,window:batch.window,rows};
+  const form=read(path.join(folder,'ratings.json'));
+  const rows=validate(batch,form);
+  const done={profile:batch.profile,zone:batch.zone,cutoff:batch.cutoff,rubric:batch.rubric,window:batch.window,rows,summary:form.summary};
   if(fs.existsSync(file)){
     if(JSON.stringify(read(file))!==JSON.stringify(done))throw Error('Completed review is frozen');
   }else save(file,done);
@@ -126,7 +140,7 @@ export function finish(id,dir=home){
   for(const s of series.sort((a,b)=>a.cutoff.localeCompare(b.cutoff)))
     for(const r of s.rows)if(r.outcome!=='Unassessed'&&!unique.has(r.id))unique.set(r.id,r);
   const output=path.join(folder,'report.html');
-  if(!fs.existsSync(output))fs.writeFileSync(output,report(batch,rows,[...unique.values()]),{flag:'wx'});
+  if(!fs.existsSync(output))fs.writeFileSync(output,report(batch,rows,[...unique.values()],form.summary),{flag:'wx'});
   return output;
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)console.log(finish(process.argv[2]));

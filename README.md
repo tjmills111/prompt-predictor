@@ -4,18 +4,23 @@ Get a suggested next message after a reply. Press **Tab** to edit it, type your 
 
 ## Start here on Windows 11
 
-1. Open this repository as a **local project** in the Windows ChatGPT desktop app with Codex. A downloaded and extracted copy works too.
-2. In a new local chat, say **Set this up**. Codex checks the app and installs the shortcut after your approval. If you prefer a button, run **Set up Prompt Predictor** from project actions when available, or double-click **Setup.cmd**.
-3. Save your work, **fully quit ChatGPT** including the tray, then open **ChatGPT with Prompt Predictor** from Windows Start. Use that shortcut each time. You can pin it.
-4. Return to this project and say **Verify my predictions**. A first draft can take another ordinary exchange. Look for `[AI draft]` and `[End AI draft]`. If you see “No useful next message suggested.”, ignore it.
+1. In the Windows ChatGPT desktop app, open a **local Codex chat** in an empty local folder. Paste the request below. If this project is already open locally, just say **Set this up**.
 
-The repository can be moved after installation. Opening a folder alone does not install software. A new Windows worktree can run a compatibility check. The app may request permission to run local commands.
+   > Install https://github.com/tjmills111/prompt-predictor on this Windows PC. Download v0.2.0-pilot.8 into its own local folder, read README.md and AGENTS.md, and follow them. Check compatibility, explain what gets recorded and ask before installing. Handle the technical steps and tell me how to reopen and verify it.
+
+2. Allow the download and local checks if prompted. Review what the installer changes before saying yes. If downloads are blocked in Codex, [download the Windows ZIP](https://github.com/tjmills111/prompt-predictor/releases/download/v0.2.0-pilot.8/prompt-predictor-v0.2.0-pilot.8.zip), choose **Extract All**, open the extracted folder containing AGENTS.md as a local Codex project and say **Set this up**. You can also double-click **Setup.cmd** there if permitted.
+3. Save your work, **fully quit ChatGPT** including the tray, then open **ChatGPT with Prompt Predictor** from Windows Start. Use that shortcut each time. You can pin it.
+4. Return to this project and say **Verify my predictions**. A first draft can take another ordinary exchange. Look for `[AI draft]` at the start. The closing note begins with `[End Prompt Predictor draft` and explains how to interpret the draft. If you see “No useful next message suggested.”, ignore it.
+
+Keep the folder for verification, reviews and removal. If you started in another project, return to the same chat or open the downloaded folder directly. A browser, phone, remote session or cloud task cannot install into your local Windows account. Opening a folder alone does not install software.
+
+If the app opens without predictions, save work and quit it from the tray by the Windows clock, then search Start for the full shortcut name above. Closing only the window can leave it running. Ask Codex to check status. If your organization blocks local scripts or debugging, stop and contact IT. Never send anyone your local review folder or chat database to diagnose a problem.
 
 ## Review your predictions
 
 Ask Codex **Review my predictions for the last seven days. Show daily and weekly trends, recurring misses and what might help.** It reads matched cases, judges them in context and saves an offline report. You can request 1–366 calendar days including today. The first review starts your history. Later reviews add to it without double-counting overlapping days.
 
-Already using pilot.5? Open this newer checkout and ask for a review directly. Keep using your existing shortcut and original installer for setup, status and removal. No reinstall or migration is needed.
+Already using pilot.5 or pilot.6? Open this newer folder and ask for a review directly. Keep using your existing shortcut and original installer for setup, status and removal. No reinstall or migration is needed.
 
 Reviews save private conversation excerpts, assessments and charts in `%USERPROFILE%\PromptPredictorReviews`. Codex processes the excerpts you authorize it to review in your signed-in session. No shared database, scheduled grading or automatic prompt changes. [Scoring and privacy](review/README.md)
 

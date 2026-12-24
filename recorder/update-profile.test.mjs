@@ -22,9 +22,9 @@ function setup(t){
   for(const [name,spec] of Object.entries(base.scripts)){
     const key=name.split('.')[0]+'.1111.js';
     files[key]=spec.hooks.some(h=>h.name==='live')
-      ? ['requestUserMessagePrediction(c,p)','f.sourceTurnId===n.turnId',site('live'),'Cumberbatch background prediction did not finish',
+      ? ['requestUserMessagePrediction(d,p)','f.sourceTurnId===n.turnId',site('live'),'Cumberbatch background prediction did not finish',
          site('interaction'),'if("shown"===n)','if("accepted"===n)'].join(';')
-      : ['requestUserMessagePrediction(r,o)',site('catch_up'),'staleTime:1/0',site('submission'),
+      : ['requestUserMessagePrediction(l,a)',site('catch_up'),'staleTime:1/0',site('submission'),
          '"cloud"===t.hostKind?t.sourceThreadId:n','t.predictionThreadId','t.predictionTurnId'].join(';');
   }
   const write=()=>{

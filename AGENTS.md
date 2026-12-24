@@ -1,12 +1,18 @@
 # Local Windows setup
 
-For prediction reviews, accuracy audits, charts, trends or recurring misses, follow [review/README.md](review/README.md) from this checkout. This works with pilot.5 data without setup. Never run Install, Check or Remove to perform a review. For a question about the method alone, explain it without opening private data.
+For prediction reviews, accuracy audits, charts, trends or recurring misses, follow [review/README.md](review/README.md) from this checkout. This works with pilot.5 and pilot.6 data without setup. Never run Install, Check or Remove to perform a review. For a question about the method alone, explain it without opening private data.
+
+## Starting with just a link
+
+Confirm the shell is on the intended Windows 11 desktop account. If it is a cloud, remote or non-Windows session, stop and explain how to open a local Windows Codex chat. Use a fresh, writable local folder outside other projects and sync services. Do not overwrite an existing copy. If the repository is already extracted, use it directly. Otherwise clone the public repository or use the ZIP and SHA256SUMS.txt from the matching GitHub prerelease. For ZIP downloads verify SHA-256 before extraction. Git and a GitHub login are optional. If a download needs user approval, explain the request. If blocked, give the ZIP link in README.md and the Extract All route. Respect managed-device restrictions.
+
+Work from the folder containing Manage.ps1. Read the local files explicitly even when the chat began elsewhere. Give the user a clickable folder path to return to after quitting. Never run checks from the ZIP viewer or a web preview.
 
 For “set this up”, “install”, or equivalent, own the steps below. For verification only, go straight to Status. Answer other questions normally. Opening the repository alone grants no permission to install.
 
 1. Read README.md. From the repo root run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Manage.ps1 -Action Check`. This dispatches to native Windows. Do not run a worker directly. Stop on errors, unsupported systems, policy blocks, old installations or changed files. Never remove existing data, install external dependencies, change policies, access tokens or modify the app to get past a check.
 2. If already installed, check Status. If fresh, explain the Start shortcut, local debug port and its access risk, local recording across chats, first-account binding and possible account usage. Ask once for informed consent unless already given with those details. Run the same command with `-Action Install`. Expect installed and shortcut true. Repeat only for the identical package if shortcut creation failed. Never force a quit, send a test message, or change preferences.
-3. Guide the person to save work, fully quit including the tray, then open **ChatGPT with Prompt Predictor** from Start. Return here and request verification. If interrupted, resume from Status.
+3. Guide the person to save work, fully quit including the tray, then open **ChatGPT with Prompt Predictor** from Start. Return here and request verification. If interrupted, resume from Status. If the same version is installed but its shortcut is missing, explain the issue before offering the identical Install action to recreate it. If another team release is installed, keep its shortcut. Run Status from its original folder or the installed app copy under the normal Windows local application data directory. Never run setup over retained data.
 
 ## Status
 

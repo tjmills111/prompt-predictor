@@ -7,9 +7,9 @@ import { captureLocations, requiredHooks } from './compatibility.mjs';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const anchors = {
-  live: ['requestUserMessagePrediction(c,p)', 'f.sourceTurnId===n.turnId', 'Cumberbatch background prediction did not finish'],
+  live: ['requestUserMessagePrediction(d,p)', 'f.sourceTurnId===n.turnId', 'Cumberbatch background prediction did not finish'],
   interaction: ['if("shown"===n)', 'if("accepted"===n)'],
-  catch_up: ['requestUserMessagePrediction(r,o)', 'staleTime:1/0'],
+  catch_up: ['requestUserMessagePrediction(l,a)', 'staleTime:1/0'],
   submission: ['"cloud"===t.hostKind?t.sourceThreadId:n', 't.predictionThreadId', 't.predictionTurnId'],
 };
 

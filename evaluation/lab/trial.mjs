@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 
 const expected = {
   baseline: 'a7adeecf98d1a984c91bd1b20883c10906c121471579436ef53c73931da38871',
-  '04': 'eea02312cc963af5e5d3e243b0a1316394a54e9539164e15614b1f4d1fc04ab4',
+  '04': '8a5abe2ae8567869076ee978a907d302fd44e3bcb64aa5708cac5749a5451e0a',
 };
 const read = name => readFileSync(new URL(name, import.meta.url), 'utf8').replace(/\r\n?/g, '\n').trim();
 const digest = text => createHash('sha256').update(text).digest('hex');

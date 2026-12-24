@@ -13,8 +13,10 @@ export function nativeKey(p) {
 // Preserve raw text and edits even when the editor normalizes line breaks.
 export function draftSpans(original,submitted){
   const {formatting:f,text}=original;
-  if(f?.version!==1||!f.body)return;
-  const open='[AI draft]',close='[End AI draft]';
+  if(!f?.body||![1,2,3].includes(f.version))return;
+  const {open,close}=f.version===1?{open:'[AI draft]',close:'[End AI draft]'}:f;
+  if(!open||!close||!text.startsWith('\n'+open+' ')||!text.endsWith('\n\n'+close+'\n\n'))
+    return {status:'ambiguous'};
   const start=submitted.indexOf(open),end=submitted.indexOf(close);
   if(start<0||end<start||start!==submitted.lastIndexOf(open)||end!==submitted.lastIndexOf(close))
     return {status:'ambiguous'};
@@ -115,7 +117,7 @@ export class Store {
       const comparisons=this.db.prepare('SELECT p.kind,s.* FROM pairs p LEFT JOIN submissions s ON s.thread_id=p.thread_id AND s.turn_id=p.turn_id WHERE p.prediction_id=?').all(p.id).map(s=>({...s,origin:s.raw_json?messageOrigin(JSON.parse(s.raw_json)):null,eligible:hasSuggestion&&pairing.status==='paired'&&s.kind===pairing.kind&&s.thread_id===pairing.thread_id&&s.turn_id===pairing.turn_id&&s.item_id===pairing.item_id,exactMatch:s.text==null?null:s.text===p.text,terminalNewlineOnly:typeof s.text==="string" && typeof p.text==="string" && (s.text===p.text+"\n" || s.text===p.text+"\r\n")}));
       const laterObservations=this.db.prepare('SELECT target_json,observed_at FROM continuation_observations WHERE prediction_id=?').all(p.id).map(r=>({target:JSON.parse(r.target_json),observedAt:r.observed_at,kind:'later_history_revision'}));
       const original=JSON.parse(p.raw_json);
-      if(original.formatting?.version===1 && hasSuggestion){
+      if(original.formatting?.body && hasSuggestion){
         for(const c of comparisons)if(c.eligible)c.draftSpans=draftSpans(original,c.text);
       }
       const review={chatModel:p.chat_model??original.parentModel??null,predictorModel:original.model??null,promptVersion:original.promptVersion??null,profile:original.predictionProfileHash??null};

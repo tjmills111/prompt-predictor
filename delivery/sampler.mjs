@@ -17,8 +17,8 @@ export async function install(profile, choose, policyDecision) {
   for (const [key,expected] of Object.entries(profile.bindings))
     if (typeof w?.m?.[key]!=='function'||await hash(String(w.m[key]))!==expected)
       return {state:'changed_binding',binding:key};
-  const services=w('GaA7').appServices, bridge=w('TL6G').O, consume=w('q77y').P;
-  const Callback=w('ZG9f').A, send=w('izap').Y;
+  const services=w('J3me').appServices, bridge=w('iQ1J').O, consume=w('nQsk').P;
+  const Callback=w('ZG9f').A, send=w('YT6X').Y;
   if (!services.cumberbatch || !services.appServer || !services.statsigEvaluations) return {state:'unavailable'};
   if(!services.settings || !services.httpFetch || typeof send!=='function' ||
      typeof consume!=='function'||typeof Callback!=='function'||typeof bridge?.subscribe!=='function')
@@ -42,7 +42,10 @@ export async function install(profile, choose, policyDecision) {
     return new Promise((resolve,reject)=>{
       const finish=(error,result)=>{
         pending.delete(id);clearTimeout(timer);
-        if(error)reject(Error(method+' failed'));else resolve(result);
+        if(!error)return resolve(result);
+        const failure=Error(method+' failed');
+        failure.sampleTimeout=method==='thread/sample'&&error.code===-32603&&error.message==='sample timed out';
+        reject(failure);
       };
       const timer=setTimeout(()=>finish(true),timeoutMs+1000);
       pending.set(id,finish);
@@ -58,6 +61,12 @@ export async function install(profile, choose, policyDecision) {
     if(d.method==='account/updated'||d.method==='account/login/completed'){reset();return;}
     if(d.method==='turn/started'&&p?.threadId){
       seen.set(p.threadId,p.turn?.id);
+      // Superseded turns already fail the latest-turn check. Don't let them
+      // evict another chat's still-current result from the 32-entry cache.
+      if(p.turn?.id){
+        const prefix=p.threadId+'/';
+        for(const k of recent.keys())if(k.startsWith(prefix)&&k!==prefix+p.turn.id)recent.delete(k);
+      }
       if(seen.size>100)seen.delete(seen.keys().next().value);
     }
     if(d.method==='turn/moderationMetadata'&&p?.threadId&&p.turnId){
@@ -88,7 +97,7 @@ export async function install(profile, choose, policyDecision) {
       return value;
     }finally{call[Symbol.dispose]?.()}
   }
-  async function generate(t,callback){
+  async function generate(t,callback,entry){
     const mode=choose(profile,t.threadId), v=epoch,k=key(t),start=performance.now(),requestedAt=new Date().toISOString();
     const current=()=>mode===choose(profile,t.threadId) && !stopped && enabled && policy && epoch===v && (!seen.has(t.threadId)||seen.get(t.threadId)===t.latestTurnId);
     if(!current())return null;
@@ -114,12 +123,22 @@ export async function install(profile, choose, policyDecision) {
       responsesapiClientMetadata:{prediction_source_thread_id:t.threadId,prediction_source_turn_id:t.latestTurnId,prediction_trigger:t.generationTrigger}};
     const formattedHash=await hash(params.prompt);
     if(!current())return null;
+    if(entry.retry&&(recent.get(k)!==entry||policyDecision(metadata.get(k),policy)))return null;
     if(formattedHash!==p.formattedHash){event('prompt_hash_mismatch',t);return null;}
     const proof={mode,promptVersion:p.promptVersion,originalHash:p.originalHash,formattedHash,bytes:p.bytes,
       model:params.model,requestedEffort:params.effort,sourceEffort:source.reasoningEffort,sourceModel:source.model,
-      trigger:t.generationTrigger};
+      trigger:t.generationTrigger,retry:entry.retry};
     event('requested',t,proof);
-    const answer=await rpc('thread/sample',params);
+    let answer;
+    try{answer=await rpc('thread/sample',params);}
+    catch(e){
+      // Spend the same single retry as catch-up. Never fan out concurrent samples.
+      if(!e.sampleTimeout||entry.retry)throw e;
+      if(!current()||recent.get(k)!==entry||policyDecision(metadata.get(k),policy))return null;
+      entry.retry=true;
+      event('timeout_retry',t,proof);
+      return generate(t,callback,entry);
+    }
     if(!answer?.responseId||answer.sourceTurnId!==t.latestTurnId){
       event('incompatible_response',t);return null;
     }
@@ -131,11 +150,20 @@ export async function install(profile, choose, policyDecision) {
     let text=parsed.suggestion?.trim()||emptyMessage;
     let formatting;
     if(mode==='04'){
-      const body=text.replace(/^(?:\[AI draft\]\s*)+/i,'').replace(/(?:\s*\[End AI draft\])+$/i,'').trim();
+      const [marker]=p.markers;
+      let body=text;
+      for(;;){
+        const previous=body;
+        for(const {open,close} of p.markers){
+          if(body.slice(0,open.length).toLowerCase()===open.toLowerCase())body=body.slice(open.length).trimStart();
+          if(body.slice(-close.length).toLowerCase()===close.toLowerCase())body=body.slice(0,-close.length).trimEnd();
+        }
+        if(body===previous)break;
+      }
       if(!body||body===emptyMessage)text=emptyMessage;
-      else text='\n[AI draft] '+body+'\n\n[End AI draft]\n\n';
+      else text='\n'+marker.open+' '+body+'\n\n'+marker.close+'\n\n';
       // Keep the actual model field on the receipt, never on diagnostic events.
-      formatting={version:1,generated:parsed.suggestion,body:text===emptyMessage?null:body};
+      formatting={...marker,generated:parsed.suggestion,body:text===emptyMessage?null:body};
     }
     const verified=answer.effectiveReasoningEffort??null;
     if((answer.model && answer.model!==p.model)||(verified && verified!==p.effort)){
@@ -165,19 +193,18 @@ export async function install(profile, choose, policyDecision) {
       if(seen.has(t.threadId)&&seen.get(t.threadId)!==t.latestTurnId)return Promise.resolve(null);
       const k=key(t), returning=t.generationTrigger==='catch_up';
       let entry=recent.get(k);
-      // Only a new return request may recover a failed transport. No timer or
-      // retry for an empty answer, suppressed result, or superseded turn.
+      const lookup=returning?{started:performance.now(),cache:!entry?'miss':entry.recoverable?'retry':'reuse'}:null;
+      // Other transport errors wait for a new return request.
       if(!entry||(returning&&entry.recoverable)){
         if(!entry&&recent.size>=32)recent.delete(recent.keys().next().value);
-        const retry=!!entry;
-        entry={recoverable:false};
+        entry={recoverable:false,retry:!!entry};
         recent.set(k,entry);
-        entry.job=generate(t,callback).catch(e=>{
+        entry.job=generate(t,callback,entry).catch(e=>{
           const stage=/^thread\/(read|sample) failed$/.test(e?.message)?e.message:
             e?.message==='Configuration unavailable'?'config':'draft';
           if(recent.get(k)!==entry)return null;
-          entry.recoverable=!retry&&stage!=='draft';
-          event('error',t,{stage,trigger:t.generationTrigger,retry});
+          entry.recoverable=!entry.retry&&stage!=='draft';
+          event('error',t,{stage,trigger:t.generationTrigger,retry:entry.retry,sampleTimeout:!!e.sampleTimeout});
           return null;
         });
       }
@@ -186,6 +213,9 @@ export async function install(profile, choose, policyDecision) {
       // initial failure in its error state until a subsequent mount.
       return entry.job.then(value=>{
         if(entry.recoverable&&recent.get(k)===entry)throw Error('Prediction temporarily unavailable');
+        // The view may have stopped waiting. Only the app hook establishes receipt.
+        if(value?.personalDraft&&!stopped)event('return_result',t,{cache:lookup.cache,
+          waitMs:Math.round(performance.now()-lookup.started),responseId:value.responseId});
         return value;
       });
     }

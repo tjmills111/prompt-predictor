@@ -46,9 +46,13 @@ export function inspectApp(base,location,installed){
 export function state(base,home){
   if(!fs.existsSync(home))return 'fresh';
   const meta=path.join(home,'team-install.json');
-  if(!fs.existsSync(meta))throw Error('Existing predictor data. No migration or overwrite. Use the original installer.');
+  if(!fs.existsSync(meta))throw Error('Existing predictor data with no team installation record. Setup stopped to protect it. Keep the folder and ask whoever set up the previous predictor for help.');
   const record=read(meta);
   const app=path.join(home,'app');
+  if(record.owner===owner && ['v0.2.0-pilot.5','v0.2.0-pilot.6'].includes(record.release) &&
+     record.manifest!==fingerprint(base) && record.manifest===fingerprint(app) && !fs.existsSync(path.join(home,'removed'))){
+    throw Error('Already installed: '+record.release+'. Keep the existing Start shortcut. Use this folder for Review only. Ask Codex to check status using the original installer. No upgrade performed.');
+  }
   if(record.owner!==owner||record.manifest!==fingerprint(base)||record.manifest!==fingerprint(app))
     throw Error('Different or incomplete installation. Preserve it and use its original package.');
   verify(app);
@@ -125,6 +129,10 @@ function main([action,location,installed,days]){
     Object.assign(info,summarize(s,recorderProcessAlive(s)));
     info.linked04=info.received04&&latest().some(row=>row.linked&&
       row.version===profiles()['04'].promptVersion&&Date.parse(row.at)>=Date.parse(s.startedAt));
+    info.nextStep=!info.attached?'Save work, quit ChatGPT fully from the tray and open ChatGPT with Prompt Predictor from Start. If this persists, report the build and delivery state.':
+      !info.active?'Check delivery state, account eligibility and app compatibility. Do not reinstall.':
+      !info.linked04?'No recent verified 04 receipt yet. Use an ordinary local chat, then check again.':
+      'A recent delivery was verified. Confirm a marked draft actually appeared.';
   }
   console.log(JSON.stringify(info));
 }

@@ -5,14 +5,26 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Store,draftSpans } from './store.mjs';
+import {current,previous,legacy,matchesDraft} from '../delivery/markers.mjs';
+for(const marker of [previous,current])test('format '+marker.version+' separates comments and standalone drafts',()=>{
+  const {open,close}=marker;
+  const text='\n'+open+' test\n\n'+close+'\n\n';
+  const p={text,formatting:{...marker,body:'test'}};
+  assert.ok(matchesDraft(p));
+  assert.deepEqual(draftSpans(p,text),{status:'intact',before:'\n',inside:'test',after:'\n\n'});
+  assert.deepEqual(draftSpans(p,'above'+text+'below'),{status:'intact',before:'above\n',inside:'test',after:'\n\nbelow'});
+  assert.equal(draftSpans(p,text.replace('test','new')).status,'changed');
+  assert.equal(draftSpans(p,text+text).status,'ambiguous');
+  assert.equal(draftSpans(p,text.replace(close,'')).status,'ambiguous');
+});
 function fixture(fn){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'composer-recorder-test-'));const store=new Store(path.join(dir,'records.sqlite3'));try{fn(store,dir);}finally{store.close();fs.rmSync(dir,{recursive:true,force:true});}}
 const prediction={text:'Original\nverbatim',predictionThreadId:'prediction-thread',predictionTurnId:'prediction-turn',sourceTurnId:'source',generationTrigger:'live'};
 const receipt={kind:'receipt',target:{hostId:'local',threadId:'chat',latestTurnId:'source',generationTrigger:'catch_up'},prediction};
 const at='2026-10-26T20:00:00.000Z';
-test('V1 receipt preserves generation, preview and selected outside comments',()=>fixture((s,d)=>{
+for(const marker of [legacy,previous,current])test('V'+marker.version+' receipt preserves generation, preview and selected outside comments',()=>fixture((s,d)=>{
   const generated='  First\n\nSecond  ';
-  const p={...prediction,text:'\n[AI draft] First\n\nSecond\n\n[End AI draft]\n\n',
-    formatting:{version:1,generated,body:generated.trim()}};
+  const p={...prediction,text:'\n'+marker.open+' First\n\nSecond\n\n'+marker.close+'\n\n',
+    formatting:{...(marker===legacy?{version:1}:marker),generated,body:generated.trim()}};
   const text='Above'+p.text+'Below';
   s.ingest({...receipt,prediction:p},at);
   s.ingest({kind:'submission',threadId:'chat',submittedTurnId:'sent',prediction:p,outcome:'accepted',edited:true},at);

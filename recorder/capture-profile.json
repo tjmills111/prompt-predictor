@@ -1,14 +1,14 @@
 {
-  "appVersion": "26.1212.5555.0",
+  "appVersion": "26.1218.6710.0",
   "scripts": {
-    "785732.d12e4064ba.js": {
-      "sha256": "b7ff0e2fc025b110cbaa111af91d73d4e18a90a9e8c65d76fa960e5669c246f6",
+    "509236.0fcf2baf94.js": {
+      "sha256": "13fdfb1d58b811e7de0bff3e6b25e1d6acd39bc023ca3983f3919e79085167d3",
       "hooks": [
         {
           "name": "live",
-          "needle": "tz.m({scope:e,target:c,prediction:f})",
+          "needle": "t0.m({scope:e,target:d,prediction:f})",
           "after": false,
-          "expression": "({kind:\"receipt\",site:\"live\",target:c,prediction:f})"
+          "expression": "({kind:\"receipt\",site:\"live\",target:d,prediction:f})"
         },
         {
           "name": "interaction",
@@ -18,14 +18,14 @@
         }
       ]
     },
-    "917589.88c406d50e.js": {
-      "sha256": "daffa80fe344fc527fc09fc96c293d66d5d931f1a5793349b6ab0797e196fcab",
+    "196114.dc180a26af.js": {
+      "sha256": "3741af30f76d1e365c67d5739f1ffcda63afd773c1fd707ae131603fa9346039",
       "hooks": [
         {
           "name": "catch_up",
-          "needle": "null!=e&&A.m({scope:g,target:r,prediction:e})",
+          "needle": "null!=c&&I.m({scope:e,target:l,prediction:c})",
           "after": false,
-          "expression": "({kind:\"receipt\",site:\"catch_up\",target:r,prediction:e})"
+          "expression": "({kind:\"receipt\",site:\"catch_up\",target:l,prediction:c})"
         },
         {
           "name": "submission",

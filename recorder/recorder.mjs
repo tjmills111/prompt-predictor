@@ -121,7 +121,7 @@ async function run(){
         try{
           const e=JSON.parse(m.args[1].value);
           // Runtime.enable can replay the same console event on reconnect.
-          if(['requested','completed','error','skipped_by_rate','mismatch','prompt_hash_mismatch','native_unloaded','native_fallback','incompatible_response','selection'].includes(e.kind)){
+          if(['requested','completed','return_result','timeout_retry','error','skipped_by_rate','mismatch','prompt_hash_mismatch','native_unloaded','native_fallback','incompatible_response','selection'].includes(e.kind)){
             if(!store.diagnostic(e,new Date(m.timestamp).toISOString(),transportKey()))return;
           }
           c.delivery?.onEvent(e);
@@ -143,19 +143,28 @@ async function run(){
     try{await c.open();await c.call('Runtime.enable');await c.call('Debugger.enable');await c.queue;if(c.failure)throw c.failure;store.event('attached',{targetId:target.id,hooks:[...c.hooks]});}catch(e){c.error=e.message;await detach(c,'attach_failed');throw e;}
   }
   const historyDbPath=path.join(os.homedir(),'.codex','thread_history_1.sqlite');
-  let incompleteSince=null;
+  function checkPause(){
+    if(!recovery.poll())return;
+    store.event('capture_resume',{wakeUntil:recovery.wakeUntil});
+    for(const c of clients.values()){c.healthySince=null;c.checkSocket=true;}
+  }
   let lastStatusAt=0,reportedState,reportedHistory;
-  let lastHistorySyncAt=0,offlineSince=null;
+  let lastHistorySyncAt=0;
   const HISTORY_SYNC_INTERVAL_MS=60000;
   try{
     while(!stopping&&!fs.existsSync(stopFile)){
       let targets=[],endpointAvailable=false;
       try{const response=await fetch(endpoint,{signal:AbortSignal.timeout(3000)});if(!response.ok)throw Error('Debugger HTTP '+response.status);targets=(await response.json()).filter(t=>t.type==='page'&&t.url==='app://-/index.html'&&t.webSocketDebuggerUrl);endpointAvailable=true;lastError=null;}catch(e){lastError='Debug endpoint unavailable: '+e.message;}
       // A missing endpoint must never trigger a launch or terminate a user app.
-      offlineSince=endpointAvailable?null:(offlineSince??Date.now());
-      if(offlineSince && Date.now()-offlineSince>45000 && ![...clients.values()].some(c=>c.ws.readyState===WebSocket.OPEN)) break;
+      checkPause();
+      if(recovery.offline(endpointAvailable,[...clients.values()].some(c=>c.ws.readyState===WebSocket.OPEN)))break;
       if(fs.existsSync(file('reconnect'))){fs.unlinkSync(file('reconnect'));recovery.entries.clear();for(const c of [...clients.values()])await detach(c,'requested_recorder_reconnect');}
       for(const c of [...clients.values()]){
+        if(c.checkSocket&&!c.failure&&c.ws.readyState===WebSocket.OPEN){
+          c.checkSocket=false;
+          // A socket can still look open after suspend. Leave working hooks in place.
+          try{await c.call('Runtime.evaluate',{expression:'0',returnByValue:true});}catch(e){if(!c.failure)fail(c,e);}
+        }
         if(c.failure||c.ws.readyState===WebSocket.CLOSED){const state=recovery.fail(targetKey(c.target),c.failure??Error('Debugger disconnected'));store.event('capture_recovery',{targetId:c.target.id,...state});await detach(c,'capture_recovery');}
         else if(endpointAvailable&&!targets.some(t=>t.id===c.target.id))await detach(c,'target_closed');
       }
@@ -174,13 +183,7 @@ async function run(){
               const {profiles,choose}=await import('../delivery/profile.mjs');
               health.profiles=profiles();
               health.selected=id=>choose(readState(),id);
-              let result;
-              for(const delay of [0,2500,7500]){
-                if(delay)await new Promise(r=>{const t=setTimeout(r,delay);t.unref();});
-                if(!current())return;
-                result=await attach(c,captureProfile.appVersion,readState());
-                if(!['missing_loader','unavailable','native_policy_unavailable','preference_off'].includes(result.state))break;
-              }
+              const result=await recovery.attachDelivery(()=>attach(c,captureProfile.appVersion,readState()),current);
               if(!current())return;
               health.attached(result);
               store.event('personal_draft_attach',{state:result.state,revision:result.revision,loader:result.loader});
@@ -201,14 +204,13 @@ async function run(){
       }
       const complete=[...clients.values()].filter(c=>c.ws.readyState===WebSocket.OPEN&&!c.error&&requiredHooks.every(h=>c.hooks.has(h))).length;
       const state=complete&&complete===targets.length&&!historyError?'recording':targets.length?'partial_or_unsupported':'waiting_for_app_debug_connection';
-      // Give the renderer time to load. An unsupported build must not loop indefinitely.
-      if(process.argv[3]){
-        incompleteSince=endpointAvailable && !complete ? (incompleteSince??now) : null;
-        if(incompleteSince && now-incompleteSince>=90000){
-          lastError='Capture hooks incomplete after 90 seconds';
-          process.exitCode=42;
-          break;
-        }
+      // A pause can also span a pending attachment or cleanup call.
+      checkPause();
+      const hardFailure=targets.some(t=>{const s=recovery.state(targetKey(t));return s.blocked&&s.kind!=='temporary';});
+      if(process.argv[3] && recovery.incomplete(endpointAvailable,complete,hardFailure)){
+        lastError='Capture hooks incomplete after recovery window';
+        process.exitCode=42;
+        break;
       }
       if(state!==lastState){store.event('coverage_state',{state,previous:lastState,error:lastError,historyError,capture:[...clients.values()].map(c=>captureCompatibility(c.hooks,c.scriptNames,captureProfile,c.error))});lastState=state;}
       if(history!==reportedHistory || state!==reportedState) summary=null;
