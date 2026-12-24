@@ -6,6 +6,7 @@ import {randomUUID} from 'node:crypto';
 import {zstdDecompressSync} from 'node:zlib';
 import {DatabaseSync} from 'node:sqlite';
 import {profiles, version, digest} from '../delivery/profile.mjs';
+import {configured,savePreferences,readNote} from '../delivery/preferences.mjs';
 import {latest} from '../delivery/control.mjs';
 import {prepareReview} from '../review/review.mjs';
 import {inspectPackage} from '../recorder/update-profile.mjs';
@@ -49,7 +50,7 @@ export function state(base,home){
   if(!fs.existsSync(meta))throw Error('Existing predictor data with no team installation record. Setup stopped to protect it. Keep the folder and ask whoever set up the previous predictor for help.');
   const record=read(meta);
   const app=path.join(home,'app');
-  if(record.owner===owner && ['v0.2.0-pilot.5','v0.2.0-pilot.6'].includes(record.release) &&
+  if(record.owner===owner && ['v0.2.0-pilot.5','v0.2.0-pilot.6','v0.2.0-pilot.8'].includes(record.release) &&
      record.manifest!==fingerprint(base) && record.manifest===fingerprint(app) && !fs.existsSync(path.join(home,'removed'))){
     throw Error('Already installed: '+record.release+'. Keep the existing Start shortcut. Use this folder for Review only. Ask Codex to check status using the original installer. No upgrade performed.');
   }
@@ -89,13 +90,13 @@ export function prepare(base,home){
   return state(base,home);
 }
 
-export function summarize(info,alive){
+export function summarize(info,alive,expected=profiles()['04'].promptVersion,since=0){
   const attached=!!(alive && info.state==='recording' && Math.abs(Date.now()-Date.parse(info.at))<25000 &&
     info.targets?.length && info.targets.every(t=>t.connected&&t.capture?.state==='compatible'));
   const active=attached && info.targets.every(t=>t.delivery?.state==='active'&&!t.delivery.problem);
   return {attached,active,delivery:info.targets?.map(t=>t.delivery?.problem||t.delivery?.state),
-    received04:!!(active&&info.targets.some(t=>t.delivery.lastReceipt?.version===profiles()['04'].promptVersion &&
-      Date.parse(t.delivery.lastReceipt.at)>=Date.parse(info.startedAt)))};
+    received04:!!(active&&info.targets.some(t=>t.delivery.lastReceipt?.version===expected &&
+      Date.parse(t.delivery.lastReceipt.at)>=Math.max(since,Date.parse(info.startedAt))))};
 }
 
 function main([action,location,installed,days]){
@@ -109,6 +110,16 @@ function main([action,location,installed,days]){
     return;
   }
   const before=state(root,home);
+  const note=path.join(os.homedir(),'PromptPredictorPreferences.md');
+  if(['ApplyPreferences','ResetPreferences'].includes(action)){
+    if(before!=='installed')throw Error('Requires a matching active installation');
+    verify(root);
+    const file=action==='ApplyPreferences'?note:null;
+    const configuredVersion=savePreferences(home,file);
+    console.log(JSON.stringify({installation:before,configuredVersion,personalized:!!file,
+      nextStep:'Fully quit including the tray, reopen with the dedicated shortcut and verify a new prediction.'}));
+    return;
+  }
   const info=['Remove','Status'].includes(action)?{build:installed}:inspectApp(root,location,installed);
   if(action==='Install') info.installation=prepare(root,home);
   else info.installation=before;
@@ -126,9 +137,18 @@ function main([action,location,installed,days]){
   if(action==='Status' && before==='installed'){
     const file=path.join(home,'capture/status.json');
     const s=fs.existsSync(file)?read(file):{};
-    Object.assign(info,summarize(s,recorderProcessAlive(s)));
+    const prefs=configured(home);
+    if(prefs.text){
+      try{info.draftMatchesApplied=readNote(note)===prefs.text;}
+      catch{info.draftMatchesApplied=false;}
+    }
+    const expected=profiles(prefs.text)['04'].promptVersion;
+    const since=Date.parse(prefs.changedAt)||0;
+    Object.assign(info,{release:read(path.join(home,'team-install.json')).release,
+      sharedVersion:profiles()['04'].promptVersion,configuredVersion:expected,
+      personalized:!!prefs.text,changedAt:prefs.changedAt},summarize(s,recorderProcessAlive(s),expected,since));
     info.linked04=info.received04&&latest().some(row=>row.linked&&
-      row.version===profiles()['04'].promptVersion&&Date.parse(row.at)>=Date.parse(s.startedAt));
+      row.version===expected&&Date.parse(row.at)>=Math.max(since,Date.parse(s.startedAt)));
     info.nextStep=!info.attached?'Save work, quit ChatGPT fully from the tray and open ChatGPT with Prompt Predictor from Start. If this persists, report the build and delivery state.':
       !info.active?'Check delivery state, account eligibility and app compatibility. Do not reinstall.':
       !info.linked04?'No recent verified 04 receipt yet. Use an ordinary local chat, then check again.':

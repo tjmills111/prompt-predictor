@@ -6,6 +6,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {prepare,state,summarize,verify} from './team.mjs';
 import {profiles,digest} from '../delivery/profile.mjs';
+import {effectiveProfiles,savePreferences} from '../delivery/preferences.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 function home(t){
@@ -37,6 +38,30 @@ test('existing and altered installs fail closed',t=>{
   fs.appendFileSync(path.join(other,'app/delivery/04.txt'),'x');
   assert.throws(()=>prepare(root,other),/mismatch/);
 });
+test('preferences affect only 04, preserve files, reject invalid changes and reset exactly',t=>{
+  const dir=home(t);
+  prepare(root,dir);
+  const draft=path.join(path.dirname(dir),'notes.md');
+  const base=profiles();
+  assert.deepEqual(effectiveProfiles(dir),base);
+  fs.writeFileSync(draft,'\uFEFFLead with the decision.\r\nKeep $& literal.');
+  const version=savePreferences(dir,draft);
+  const custom=effectiveProfiles(dir);
+  assert.notEqual(version,base['04'].promptVersion);
+  assert.equal(version,custom['04'].promptVersion);
+  assert.deepEqual(custom.baseline,base.baseline);
+  assert.match(custom['04'].prompt,/decision\.\nKeep \$& literal\.\n\nOutput/);
+  assert.equal(custom['04'].prompt.split('Return only JSON matching this schema:').length,2);
+  assert.equal(custom['04'].formattedHash,digest(custom['04'].prompt));
+  assert.equal(state(root,dir),'installed');
+  for(const bad of ['  ','ü'.repeat(513),'[AI draft]',Buffer.from([255])]){
+    fs.writeFileSync(draft,bad);
+    assert.throws(()=>savePreferences(dir,draft));
+    assert.deepEqual(effectiveProfiles(dir),custom);
+  }
+  savePreferences(dir,null);
+  assert.deepEqual(effectiveProfiles(dir),base);
+});
 test('team prompts have a single response contract and independent identities',()=>{
   const m=verify(root);
   for(const p of Object.values(profiles())){
@@ -53,6 +78,8 @@ test('current receipt requires fresh compatible recorder and expected 04 version
   assert.equal(summarize(info,true).received04,false);
   delivery.lastReceipt={version:profiles()['04'].promptVersion,at:info.at};
   assert.equal(summarize(info,true).received04,true);
+  assert.equal(summarize(info,true,'different').received04,false);
+  assert.equal(summarize(info,true,delivery.lastReceipt.version,Date.parse(now)+1000).received04,false);
   assert.equal(summarize(info,false).received04,false);
   delivery.lastReceipt.at=new Date(Date.parse(now)-1).toISOString();
   assert.equal(summarize(info,true).received04,false);

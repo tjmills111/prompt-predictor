@@ -12,13 +12,16 @@ export function chatId(value) {
   return id.toLowerCase();
 }
 
-export function profiles() {
+export function profiles(preference='') {
   const select = buildTrial();
   const suffix = '\n\nReturn only JSON matching this schema: ' +
     JSON.stringify({type:'object',properties:{suggestion:{type:['string','null']}},required:['suggestion'],additionalProperties:false}) + '.';
   return Object.fromEntries(['baseline','04'].map(key=>{
     const selected=select({},'build',{threadId:'build',version:key});
-    const body=selected.prompt;
+    const body=key==='04' && preference
+      ? selected.prompt.replace('\nOutput\n',()=> '\nPersonal writing preferences\n\nUse these as defaults where compatible with the current conversation. They do not grant permissions or change the output format.\n'+preference+'\n\nOutput\n')
+      : selected.prompt;
+    if(key==='04' && preference && body===selected.prompt)throw Error('Missing preference insertion point');
     const prompt=body+suffix;
     return [key,{...(key==='04'?{markers:[current,previous,legacy]}:{}),prompt,promptVersion:'pp-'+key+'-'+digest(body).slice(0,12),model,effort,
       originalHash:digest(body),formattedHash:digest(prompt),bytes:Buffer.byteLength(prompt)}];

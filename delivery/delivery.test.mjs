@@ -218,6 +218,13 @@ test('original prompt survives handoff, duplicates coalesce, 04 is isolated, shu
   assert.equal((await request(other,'plain')).text,markedText);
   await apply(change(enabled,'original',id));
   assert.equal((await request(id,'bare')).text,'test');
+  const custom=profiles('Give me one concrete example.');
+  await run({...enabled,engine:'custom',account:digest('a'),bindings:{},prompts:custom},choose,policyDecision);
+  const tailored=await request(id,'personalized');
+  assert.equal(calls.at(-1).prompt,custom['04'].prompt);
+  assert.ok(calls.at(-1).prompt.includes('Give me one concrete example.'));
+  assert.equal(tailored.predictionProfileHash,custom['04'].formattedHash);
+  assert.equal(tailored.promptVersion,custom['04'].promptVersion);
   const prompts=profiles();
   prompts.baseline.prompt+=' drift';
   await run({...baseline,engine:'drift',account:digest('a'),bindings:{},prompts},choose,policyDecision);

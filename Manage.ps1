@@ -1,4 +1,4 @@
-param([ValidateSet('Check','Setup','Install','Status','Remove','Review')][string]$Action='Check',[guid]$Worker,[ValidateRange(1,366)][int]$Days=7)
+param([ValidateSet('Check','Setup','Install','Status','Remove','Review','ApplyPreferences','ResetPreferences')][string]$Action='Check',[guid]$Worker,[ValidateRange(1,366)][int]$Days=7)
 $ErrorActionPreference='Stop'
 $shellExe=Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
 if(!$Worker){

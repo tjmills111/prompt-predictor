@@ -1,10 +1,16 @@
 # Local Windows setup
 
-For prediction reviews, accuracy audits, charts, trends or recurring misses, follow [review/README.md](review/README.md) from this checkout. This works with pilot.5 and pilot.6 data without setup. Never run Install, Check or Remove to perform a review. For a question about the method alone, explain it without opening private data.
+## Returning users
+
+For “improve Predictor”, “change how it writes” or similar, follow [PREFERENCES.md](PREFERENCES.md). Start with the user's observation. Read conversation history only for an authorized review. Never edit the managed prompt or software to personalize it.
+
+For “what’s new?”, maintenance or an update request, run Status from the installed release’s folder and compare its release with the [public releases](https://github.com/tjmills111/prompt-predictor/releases), including prereleases. If using GitHub’s API, list releases including prereleases and ignore drafts. Read the tagged release notes and instructions. Report current and available versions, meaningful differences and whether that release explicitly supports updating this exact installation while retaining preferences and history. If offline, state that freshness is unknown. A local README alone cannot establish the latest release. Never send local files or settings to GitHub. There is no background update check. Do not use Install, Remove, a Git pull or manual file replacement as an upgrade. Pilot.9 has no updater. If a future release offers one, get approval before applying it.
+
+For prediction reviews, accuracy audits, charts, trends or recurring misses, follow [review/README.md](review/README.md) from this checkout. This works with pilot.5, .6 and .8 data without setup. Never run Install, Check or Remove to perform a review. For a question about the method alone, explain it without opening private data.
 
 ## Starting with just a link
 
-Confirm the shell is on the intended Windows 11 desktop account. If it is a cloud, remote or non-Windows session, stop and explain how to open a local Windows Codex chat. Use a fresh, writable local folder outside other projects and sync services. Do not overwrite an existing copy. If the repository is already extracted, use it directly. Otherwise clone the public repository or use the ZIP and SHA256SUMS.txt from the matching GitHub prerelease. For ZIP downloads verify SHA-256 before extraction. Git and a GitHub login are optional. If a download needs user approval, explain the request. If blocked, give the ZIP link in README.md and the Extract All route. Respect managed-device restrictions.
+Confirm the shell is on the intended Windows 11 desktop account. If it is a cloud, remote or non-Windows session, stop and explain how to open a local Windows Codex chat. Use a fresh, writable local folder outside other projects and sync services. Do not overwrite an existing copy. If the repository is already extracted, use it directly. When a particular version is requested, use that exact tag. Otherwise clone the public repository or use the ZIP and SHA256SUMS.txt from the matching GitHub prerelease. For ZIP downloads verify SHA-256 before extraction. Git and a GitHub login are optional. If a download needs user approval, explain the request. If blocked, give the ZIP link in README.md and the Extract All route. Respect managed-device restrictions.
 
 Work from the folder containing Manage.ps1. Read the local files explicitly even when the chat began elsewhere. Give the user a clickable folder path to return to after quitting. Never run checks from the ZIP viewer or a web preview.
 

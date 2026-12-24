@@ -1,3 +1,4 @@
+import {effectiveProfiles} from './preferences.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -32,7 +33,7 @@ export function parseSelection(state){
 export function payload(state){
   const account=state.enabled?JSON.parse(fs.readFileSync(path.join(runtime,'../settings.json'),'utf8')).account_sha256:null;
   if(state.enabled&&!/^[a-f0-9]{64}$/.test(account))throw Error('Missing personal account binding');
-  const p={...state,account,bindings,prompts:state.enabled?profiles():{}};
+  const p={...state,account,bindings,prompts:state.enabled?effectiveProfiles():{}};
   p.engine=digest(JSON.stringify({...p,trialThread:null})+install+choose+policyDecision).slice(0,16);
   p.revision=digest(JSON.stringify([p.engine,p.trialThread])).slice(0,16);
   return p;
@@ -108,7 +109,7 @@ export function latest(id) {
     // A bounded verification read on demand. No background scans or exposure of draft text.
     const events=db.prepare(`SELECT payload_json FROM (SELECT kind,payload_json FROM events ORDER BY id DESC LIMIT 2000)
       WHERE kind IN ('personal_draft_requested','personal_draft_completed')`).all().map(r=>JSON.parse(r.payload_json));
-    const expected=rows.some(r=>JSON.parse(r.raw_json).personalDraft)?profiles():{};
+    const expected=rows.some(r=>JSON.parse(r.raw_json).personalDraft)?effectiveProfiles():{};
     // Only timestamps for these three originals. Missing evidence is not a negative.
     const interactions=rows.length?db.prepare(`SELECT prediction_id, at, kind,
       json_extract(payload_json,'$.prediction.responseId') AS responseId,

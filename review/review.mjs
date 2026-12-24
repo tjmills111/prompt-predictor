@@ -5,6 +5,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {profiles,digest} from '../delivery/profile.mjs';
+import {effectiveProfiles} from '../delivery/preferences.mjs';
 import {assessTarget,messageText} from '../recorder/history.mjs';
 import {draftSpans} from '../recorder/store.mjs';
 import {report,labels} from './report.mjs';
@@ -12,6 +13,7 @@ import {report,labels} from './report.mjs';
 const currentProfile=profiles()['04'].formattedHash;
 // The released pilot.5 and pilot.6 archives share the same formatted 04 request.
 export const priorProfile='210f13e620ba20a738915204aad9220ee3b93863461b60a646315fef7ea35c4c';
+const pilot8Profile='ddc8229e53b42f386884e243f36390567a90825cfa03752262c76a5deb9de754';
 const home=path.join(os.homedir(),'PromptPredictorReviews');
 const read=f=>JSON.parse(fs.readFileSync(f,'utf8').replace(/^\uFEFF/,''));
 const save=(f,data)=>fs.writeFileSync(f,JSON.stringify(data,null,2),{flag:'wx'});
@@ -73,7 +75,7 @@ export function freeze(batch,dir=home){
     summary:{finding:'',cases:[],counterexample:'',nextTest:'',limits:''},
     ratings:batch.cases.map(c=>({
     id:c.id,outcome:null,reason:'',usefulness:'unknown',improvement:''}))});
-  return {folder,eligible:batch.cases.length,excluded:batch.excluded,originals:batch.originals};
+  return {folder,profile:batch.profile,eligible:batch.cases.length,excluded:batch.excluded,originals:batch.originals};
 }
 
 export function prepareReview(runtime,days){
@@ -81,9 +83,10 @@ export function prepareReview(runtime,days){
   const manifest=fs.readFileSync(path.join(runtime,'app/manifest.json'));
   const prior=['eabc9ae85dddc7e2ec13bb4faca2a6fb40a76f53b4b7bc3f7ba92363e086922e',
     '500fea2297c9248e1fe87f3bfeb18debe5d4df1e77763b3bb3e107df99e5f22a'];
-  const allowed=[...prior,digest(fs.readFileSync(new URL('../manifest.json',import.meta.url)))];
+  const pilot8='5aba8da27d161915565beddd4cc104970931369a45cf0939e32ec88ee8ff057c';
+  const allowed=[...prior,pilot8,digest(fs.readFileSync(new URL('../manifest.json',import.meta.url)))];
   if(meta.owner!=='prompt-predictor-native'||!allowed.includes(meta.manifest)||digest(manifest)!==meta.manifest)
-    throw Error('Expected a matching team installation or pilot.5/6');
+    throw Error('Expected a matching team installation or pilot.5/6/8');
   const file=path.join(runtime,'capture/records.sqlite3');
   if(!fs.existsSync(file))return {eligible:0,message:'No recorder database yet. Start the installed shortcut and use a local chat first.'};
   const db=open(file);
@@ -92,12 +95,18 @@ export function prepareReview(runtime,days){
     const index=path.join(os.homedir(),'.codex/thread_history_1.sqlite');
     if(fs.existsSync(index)){history=open(index);history.exec('BEGIN');}
     db.exec('BEGIN');
-    return freeze(collect(db,history,days,new Date(),prior.includes(meta.manifest)?priorProfile:currentProfile));
+    const profile=prior.includes(meta.manifest)?priorProfile:meta.manifest===pilot8?pilot8Profile:
+      effectiveProfiles(runtime)['04'].formattedHash;
+    const batch=collect(db,history,days,new Date(),profile);
+    if(![priorProfile,pilot8Profile,currentProfile].includes(profile))batch.personalizedFrom=currentProfile;
+    return freeze(batch);
   }finally{history?.close();db.close();}
 }
 
 export function validate(batch,form){
-  if(form.snapshot!==digest(JSON.stringify(batch))||![currentProfile,priorProfile].includes(batch.profile)||form.ratings.length!==batch.cases.length)
+  const known=[currentProfile,priorProfile,pilot8Profile].includes(batch.profile)||
+    (batch.personalizedFrom===currentProfile&&/^[0-9a-f]{64}$/.test(batch.profile));
+  if(form.snapshot!==digest(JSON.stringify(batch))||!known||form.ratings.length!==batch.cases.length)
     throw Error('Snapshot or case count changed');
   if(batch.cases.length){
     const s=form.summary;

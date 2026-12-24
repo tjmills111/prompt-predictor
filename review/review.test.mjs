@@ -62,6 +62,10 @@ test('review keeps marker context and separates earlier installation profiles',t
   update(priorProfile);
   assert.equal(collect(db,h,7,now).cases.length,0);
   assert.equal(collect(db,h,7,now,priorProfile).cases.length,1);
+  const custom=profiles('Mention tradeoffs.')['04'].formattedHash;
+  update(custom);
+  assert.equal(collect(db,h,7,now).cases.length,0);
+  assert.equal(collect(db,h,7,now,custom).cases.length,1);
 });
 test('pivots and unknowns outside close fit, Monday boundaries',()=>{
   const s=stats([...labels,'Unassessed'].map(outcome=>({outcome})));

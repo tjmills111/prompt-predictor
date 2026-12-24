@@ -181,7 +181,7 @@ async function run(){
               if(!current())return;
               if(!fs.existsSync(file('personal-drafts.json')))return health.attached({state:'missing_selection'});
               const {profiles,choose}=await import('../delivery/profile.mjs');
-              health.profiles=profiles();
+              health.profiles=(await import('../delivery/preferences.mjs')).effectiveProfiles();
               health.selected=id=>choose(readState(),id);
               const result=await recovery.attachDelivery(()=>attach(c,captureProfile.appVersion,readState()),current);
               if(!current())return;
